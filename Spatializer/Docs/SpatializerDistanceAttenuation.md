@@ -30,12 +30,12 @@ Spatial Blend가 1이면 거리 Gain을 그대로 적용한다. 중간 Blend에�
 
 컴포넌트를 켜면 네이티브 파라미터 21이 활성화된다. 플러그인은 소스와 리스너 사이의 3차원 거리로 Gain을 계산한다. 기준 거리는 1m로 고정되며 AudioSource의 Max Distance를 지나도 `1/r`로 계속 줄어든다. 컴포넌트를 끄면 Unity가 전달한 AudioSource Rolloff와 기존 감쇠 파라미터로 계산한 Gain을 사용한다. 플러그인의 출력 Gain은 소스 레벨을 별도로 조정한다.
 
-## 공중 음향 레벨 볼륨
+## 3인칭 오브젝트 표면의 음향 레벨
 
-`SampleScene`을 재생하면 카메라에서 본 공중에 반투명 볼륨이 나타난다. 높은 레벨은 주황색으로, 낮은 레벨은 청록색과 파란색으로 표시한다. 앞쪽 불투명 오브젝트의 깊이에서 렌더링 광선을 끊어 뒤쪽 공중 색을 가린다. Space로 재생을 멈추거나 다시 시작할 수 있다.
+`SampleScene`은 1인칭 `Main Camera`로 시작한다. Game 창에서 Tab을 누르면 고정된 3인칭 `Observation Camera`로 전환되고, 한 번 더 누르면 1인칭으로 돌아간다. 두 시점에서 `Main Camera`에 달린 AudioListener가 수음 기준이다. Space로 음원을 정지하거나 다시 재생할 수 있다.
 
-`Spatial Level Map`은 카메라 시야 절두체 안과 리스너 반경 3유닛 안의 수음점을 측정한다. 카메라 수음점은 `View Probe Depth`(기본 16유닛)까지의 11×7×9 격자에 놓는다. 리스너 주변은 1유닛 간격의 구형 격자로 측정하며, 겹치는 지역은 이 격자로 한 번만 샘플링한다. 카메라나 리스너가 움직이면 다음 측정에서 위치가 갱신된다. 차폐는 그리기 단계에서 카메라 깊이로 처리한다.
+`Spatial Level Map`은 3인칭 시야 절두체에서 `View Probe Depth`(샘플 씬은 30유닛)까지의 15×9×11 격자를 측정한다. 셰이더는 카메라 깊이로 현재 보이는 불투명 표면의 위치를 구하고 그 위치의 파워를 보간한다. 바닥과 박스 표면에서 높은 레벨은 주황색, 낮은 레벨은 청록색과 파란색으로 나타난다. 음원을 정지하면 색상이 사라진다.
 
-최신 스테레오 DSP 블록의 4밴드 처리와 샘플별 출력 Gain, Spatial Blend를 가져온다. 각 수음점에 동일한 패닝과 역거리 Gain을 적용해 좌우 출력 샘플의 평균 제곱을 측정한다. 수음점은 블록 동안 고정된 위치에서 활성 리스너와 같은 방향을 바라본다. 셰이더는 측정된 파워를 보간하고 `10 log10(파워)`로 dBFS를 구한다. 이 값의 기준은 해당 음원의 네이티브 Spatializer 출력이다. 정지하면 표시가 사라진다.
+최신 스테레오 DSP 블록의 4밴드 처리와 샘플별 출력 Gain, Spatial Blend를 가져온다. 각 수음점에 동일한 패닝과 역거리 Gain을 적용해 좌우 출력 샘플의 평균 제곱을 측정한다. 수음점은 블록 동안 고정된 위치에서 활성 리스너와 같은 방향을 바라본다. 셰이더는 표면의 파워를 `10 log10(파워)`로 변환해 네이티브 Spatializer 출력 기준 dBFS를 구한다.
 
-다른 음원에 연결할 때는 스테레오 프로젝트에서 `Spatialize`와 `Spatializer Distance Attenuation`을 켠다. 컴포넌트에 표시용 카메라, 리스너, `Spatializer/Acoustic Volume` 셰이더와 Unity 단위 큐브 메시를 지정한다. 카메라 측정 깊이, 볼륨 밀도와 dBFS 범위는 Inspector에서 조정할 수 있다. Built-in Render Pipeline과 해당 네이티브 DLL의 수음점 API를 사용한다.
+다른 음원에 연결할 때는 스테레오 프로젝트에서 `Spatialize`와 `Spatializer Distance Attenuation`을 켠다. `Spatial Level Map`에 표시용 카메라와 `Spatializer/Acoustic Surface` 셰이더를 지정한다. 카메라 측정 깊이, 표면 색상 불투명도와 dBFS 범위는 Inspector에서 조정할 수 있다. Built-in Render Pipeline의 카메라 깊이 텍스처와 네이티브 DLL의 수음점 API를 사용한다.

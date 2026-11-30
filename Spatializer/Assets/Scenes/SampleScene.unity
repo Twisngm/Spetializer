@@ -398,7 +398,7 @@ GameObject:
   m_Component:
   - component: {fileID: 820526424}
   m_Layer: 0
-  m_Name: Volume Demo Geometry
+  m_Name: Acoustic Demo Geometry
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -436,6 +436,7 @@ GameObject:
   - component: {fileID: 963194226}
   - component: {fileID: 963194229}
   - component: {fileID: 963194230}
+  - component: {fileID: 963194231}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -544,6 +545,102 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   listener: {fileID: 963194228}
   testSource: {fileID: 1834597021}
+--- !u!114 &963194231
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 963194225}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 08012d37b57e45539a77aece4600c603, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  observationCamera: {fileID: 1258260713}
+--- !u!1 &1258260711
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1258260712}
+  - component: {fileID: 1258260713}
+  m_Layer: 0
+  m_Name: Observation Camera
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1258260712
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1258260711}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.25881905, y: 0, z: 0, w: 0.9659258}
+  m_LocalPosition: {x: 0, y: 9, z: -7}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 30, y: 0, z: 0}
+--- !u!20 &1258260713
+Camera:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1258260711}
+  m_Enabled: 0
+  serializedVersion: 2
+  m_ClearFlags: 1
+  m_BackGroundColor: {r: 0.19215687, g: 0.3019608, b: 0.4745098, a: 0}
+  m_projectionMatrixMode: 1
+  m_GateFitMode: 2
+  m_FOVAxisMode: 0
+  m_Iso: 200
+  m_ShutterSpeed: 0.005
+  m_Aperture: 16
+  m_FocusDistance: 10
+  m_FocalLength: 50
+  m_BladeCount: 5
+  m_Curvature: {x: 2, y: 11}
+  m_BarrelClipping: 0.25
+  m_Anamorphism: 0
+  m_SensorSize: {x: 36, y: 24}
+  m_LensShift: {x: 0, y: 0}
+  m_NormalizedViewPortRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 1
+    height: 1
+  near clip plane: 0.3
+  far clip plane: 50
+  field of view: 45
+  orthographic: 0
+  orthographic size: 5
+  m_Depth: -1
+  m_CullingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_RenderingPath: -1
+  m_TargetTexture: {fileID: 0}
+  m_TargetDisplay: 0
+  m_TargetEye: 0
+  m_HDR: 1
+  m_AllowMSAA: 1
+  m_AllowDynamicResolution: 0
+  m_ForceIntoRT: 0
+  m_OcclusionCulling: 1
+  m_StereoConvergence: 10
+  m_StereoSeparation: 0.022
 --- !u!1 &1567090841
 GameObject:
   m_ObjectHideFlags: 0
@@ -833,12 +930,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fb1a7932a7f94ac2a99082b5b1c2d54c, type: 3}
   m_Name:
   m_EditorClassIdentifier:
-  viewCamera: {fileID: 963194227}
-  listener: {fileID: 963194226}
-  volumeShader: {fileID: 4800000, guid: f879a19930b942ec8e0110189af093ce, type: 3}
-  volumeCube: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
-  viewProbeDepth: 16
-  density: 0.4
+  observationCamera: {fileID: 1258260713}
+  surfaceShader: {fileID: 4800000, guid: f879a19930b942ec8e0110189af093ce, type: 3}
+  viewProbeDepth: 30
+  surfaceOpacity: 0.55
   quietLevelDb: -48
   loudLevelDb: -18
   spaceTogglesSource: 1
@@ -933,6 +1028,7 @@ SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
   - {fileID: 963194228}
+  - {fileID: 1258260712}
   - {fileID: 705507995}
   - {fileID: 1834597021}
   - {fileID: 820526424}

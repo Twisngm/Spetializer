@@ -113,6 +113,9 @@ Saturation은 체인 동작을 확인할 수 있는 선택적 예제다. Gain �
 | 16–19 | 대역별 Saturation Wet | 모두 0 |
 | 20 | Motion Smoothing | 5ms |
 | 21 | 자유음장 거리 감쇠 활성화 | 0 |
+| 22 | 수음점 레벨 측정 토큰 | 0 |
+| 23 | 공기 흡수 활성화 | 0 |
+| 24 | 현지 절대 기압 | 101.325kPa |
 
 Panning 이후 거리 감쇠의 적용 순서와 Unity 설정은 [자유음장 거리 감쇠](SpatializerDistanceAttenuation.md)에 정리했다.
 

@@ -559,6 +559,85 @@ void LevelProbeChecks(CreateLevelProbe createProbe, DestroyLevelProbe destroyPro
     destroyProbe(recycled);
 }
 
+void AirAbsorptionChecks(CreateLevelProbe createProbe, DestroyLevelProbe destroyProbe, ReadLevelPoints readPoints)
+{
+    using namespace Spatializer;
+    constexpr int frames = 1024;
+    std::array<float, 2 * frames> input{}, full{}, dry{}, partial{}, bypass{};
+    auto measure = [&](int rate, float frequency, float distance, float pressure, bool checkProbe)
+    {
+        Source wet(rate), flat(rate), twoD(rate), mixed(rate);
+        for (Source* source : { &wet, &flat, &twoD, &mixed })
+        {
+            source->Position(0, 0, distance);
+            source->Set(P_FREE_FIELD_ATTENUATION, 1);
+            source->Set(P_AIR_PRESSURE, pressure);
+            source->Set(P_AIR_ABSORPTION, source != &flat);
+        }
+        twoD.spatial.spatialblend = 0;
+        mixed.spatial.spatialblend = 0.5f;
+        const int token = checkProbe ? createProbe() : 0;
+        Require(!checkProbe || token > 0, "air absorption probe registration failed");
+        wet.Set(P_PROBE_TOKEN, static_cast<float>(token));
+
+        for (int block = 0; block < 6; ++block)
+        {
+            for (int n = 0; n < frames; ++n)
+                input[2 * n] = input[2 * n + 1] =
+                    static_cast<float>(0.125 * std::sin(2 * Pi * frequency * (block * frames + n) / rate));
+            wet.Process(input.data(), full.data(), frames);
+            flat.Process(input.data(), bypass.data(), frames);
+            twoD.Process(input.data(), dry.data(), frames);
+            mixed.Process(input.data(), partial.data(), frames);
+        }
+
+        double wetPower = 0, bypassPower = 0, dryError = 0, mixedError = 0;
+        for (size_t i = 0; i < full.size(); ++i)
+        {
+            wetPower += static_cast<double>(full[i]) * full[i];
+            bypassPower += static_cast<double>(bypass[i]) * bypass[i];
+            dryError = std::max(dryError, std::abs(static_cast<double>(dry[i]) - input[i]));
+            const double expected = 0.5 * (dry[i] + full[i] * distance) * (0.5 + 0.5 / distance);
+            mixedError = std::max(mixedError, std::abs(partial[i] - expected));
+        }
+        if (checkProbe)
+        {
+            const float listener[3] = { 0, 0, 0 };
+            float power = 0;
+            std::uint32_t revision = 0;
+            const int status = readPoints(token, &revision, listener, &power, 1);
+            destroyProbe(token);
+            Require(status == 1, "air absorption probe block missing");
+            const std::string suffix = distance == 30 ? "" : "_interpolated";
+            Check("air_probe_matches_listener" + suffix, std::abs(power - wetPower / full.size()), 1e-8,
+                "stationary probe with captured pre-roll and distance cache");
+            Check("air_spatial_blend_zero" + suffix, dryError, 0, "2D stereo signal bypasses absorption exactly");
+            Check("air_spatial_blend_half" + suffix, mixedError, 5e-7, "absorption applies to the 3D contribution only");
+        }
+        return 10 * std::log10(bypassPower / wetPower);
+    };
+
+    // Reference losses in dB from ISO 9613-1 at 20 C and 50% RH with a 29 m path.
+    const double low = measure(48000, 1000, 30, ReferencePressureKPa, false);
+    const double high = measure(48000, 8000, 30, ReferencePressureKPa, true);
+    const double thinAir = measure(48000, 8000, 30, 20, false);
+    measure(48000, 8000, 30.5f, ReferencePressureKPa, true);
+    Check("air_1khz_loss_db_error", std::abs(low - 0.135), 0.08, "shelf approximation at 101.325 kPa");
+    Check("air_8khz_loss_db_error", std::abs(high - 3.053), 0.35, "shelf approximation at 101.325 kPa");
+    Check("air_8khz_pressure_difference_db_error", std::abs((thinAir - high) - 0.731), 0.35,
+        "lower pressure changes the modeled frequency response");
+    Check("air_reference_distance_transparent", std::abs(measure(48000, 8000, 1, 20, false)), 0,
+        "exact bypass at the 1 m reference");
+    Check("air_low_sample_rate_response", std::abs(measure(8000, 2000, 30, ReferencePressureKPa, false) - 0.287),
+        0.1, "anchors clipped below Nyquist");
+
+    Source source;
+    source.Set(P_AIR_PRESSURE, -1);
+    Check("air_pressure_minimum", std::abs(source.Get(P_AIR_PRESSURE) - 20), 0, "kPa lower bound");
+    source.Set(P_AIR_PRESSURE, 200);
+    Check("air_pressure_maximum", std::abs(source.Get(P_AIR_PRESSURE) - 120), 0, "kPa upper bound");
+}
+
 void RegressionChecks()
 {
     Source source;source.Pan(-1);source.Probe();source.Pan(1);
@@ -693,6 +772,7 @@ int wmain(int argc,wchar_t** argv)
         GeometryChecks();StaticPanningChecks();std::cout<<"Geometry and static panning complete\n";
         MotionMeasurements();PartitionChecks();std::cout<<"Motion and partition measurements complete\n";
         AttenuationChecks();DistanceOutputChecks();LevelProbeChecks(createProbe, destroyProbe, readGrid, readPoints);
+        AirAbsorptionChecks(createProbe, destroyProbe, readPoints);
         RegressionChecks();FrequencyMeasurements();std::cout<<"Attenuation and DSP regression complete\n";
         checks.flush();
         Benchmark(std::stoi(argv[3]),std::stoi(argv[4]));

@@ -117,6 +117,191 @@ namespace SpatializerDSP
         double z1, z2;
     };
 
+    // ISO 9613-1 pure-tone air absorption. Temperature and RH are fixed by the caller's
+    // default atmosphere until the plugin exposes them as environmental settings.
+    struct Atmosphere
+    {
+        explicit Atmosphere(double pressure) : pressureKPa(pressure) {}
+        double pressureKPa;
+        double temperatureKelvin = 293.15;
+        double relativeHumidityPercent = 50.0;
+    };
+
+    class AirAbsorptionModel
+    {
+    public:
+        explicit AirAbsorptionModel(const Atmosphere& air)
+        {
+            const double pressureRatio = air.pressureKPa / 101.325;
+            const double temperature = air.temperatureKelvin;
+            const double temperatureRatio = temperature / 293.15;
+            const double saturationRatio = std::pow(10.0, 4.6151 - 6.8346 * std::pow(273.16 / temperature, 1.261));
+            const double waterPercent = air.relativeHumidityPercent * saturationRatio / pressureRatio;
+            oxygenFrequency = pressureRatio * (24.0 + 40400.0 * waterPercent * (0.02 + waterPercent) / (0.391 + waterPercent));
+            nitrogenFrequency = pressureRatio / std::sqrt(temperatureRatio) *
+                (9.0 + 280.0 * waterPercent * std::exp(-4.17 * (std::pow(temperatureRatio, -1.0 / 3.0) - 1.0)));
+            classical = 1.84e-11 * std::sqrt(temperatureRatio) / pressureRatio;
+            const double relaxationScale = std::pow(temperatureRatio, -2.5);
+            oxygen = relaxationScale * 0.01275 * std::exp(-2239.1 / temperature);
+            nitrogen = relaxationScale * 0.1068 * std::exp(-3352.0 / temperature);
+        }
+
+        double LossDbPerMeter(double frequencyHz) const
+        {
+            const double f2 = frequencyHz * frequencyHz;
+            return 8.686 * f2 * (classical + oxygen / (oxygenFrequency + f2 / oxygenFrequency)
+                + nitrogen / (nitrogenFrequency + f2 / nitrogenFrequency));
+        }
+
+    private:
+        double oxygenFrequency, nitrogenFrequency, classical, oxygen, nitrogen;
+    };
+
+    struct AirAbsorptionResponse
+    {
+        static constexpr int ShelfCount = 7;
+        struct Shelf { double centerHz, lossDbPerMeter; };
+
+        void Configure(float rate, float pressure)
+        {
+            if (rate == sampleRate && pressure == pressureKPa)
+                return;
+            sampleRate = rate;
+            pressureKPa = pressure;
+            count = 0;
+
+            const double anchors[ShelfCount] = { 500, 1000, 2000, 4000, 8000, 12000, 20000 };
+            const AirAbsorptionModel model(Atmosphere{ pressure });
+            const double upperFrequency = rate * 0.45;
+            double previous = 250.0;
+            for (double anchor : anchors)
+            {
+                const double frequency = anchor < upperFrequency ? anchor : upperFrequency;
+                // Overlapping shelves fit the rising magnitude curve more closely
+                // with centers biased toward the upper anchor.
+                shelves[count++] = { previous * std::pow(frequency / previous, 0.72), model.LossDbPerMeter(frequency) };
+                if (frequency == upperFrequency)
+                    break;
+                previous = frequency;
+            }
+        }
+
+        Shelf shelves[ShelfCount];
+        float sampleRate = 0.0f, pressureKPa = 0.0f;
+        int count = 0;
+    };
+
+    // The shelf gains approximate the continuous ISO magnitude curve. Identity is exact
+    // with zero path length. Filter history belongs to a single receiver.
+    class AirAbsorptionFilter
+    {
+    public:
+        void Reset() { *this = AirAbsorptionFilter{}; }
+
+        void Configure(double pathMeters, const AirAbsorptionResponse& response, float milliseconds)
+        {
+            const float rate = response.sampleRate;
+            const float pressure = response.pressureKPa;
+            if (initialized && pathMeters == path && rate == sampleRate && pressure == pressureKPa && milliseconds == smoothingMs)
+                return;
+
+            const bool snap = !initialized || rate != sampleRate;
+            const bool alreadyBypassed = path == 0.0 && !progress.IsMoving();
+            initialized = true;
+            path = pathMeters;
+            sampleRate = rate;
+            pressureKPa = pressure;
+            smoothingMs = milliseconds;
+            sectionCount = response.count;
+            if (alreadyBypassed && path == 0.0)
+                return;
+
+            double previousLoss = 0.0;
+            for (int i = 0; i < AirAbsorptionResponse::ShelfCount; ++i)
+            {
+                Section& section = sections[i];
+                section.start = section.current;
+                section.target = Identity();
+                if (path > 0.0 && i < sectionCount)
+                {
+                    const auto& shelf = response.shelves[i];
+                    const double loss = shelf.lossDbPerMeter * path;
+                    const double cappedLoss = loss < 100.0 ? loss : 100.0;
+                    if (cappedLoss > previousLoss)
+                        section.target = HighShelf(shelf.centerHz, rate, cappedLoss - previousLoss);
+                    previousLoss = cappedLoss;
+                }
+                if (snap)
+                    section.filter.Reset();
+            }
+            const int samples = snap ? 0 : MillisecondsToSamples(rate, milliseconds);
+            progress.Snap(samples > 0 ? 0.0f : 1.0f);
+            progress.SetTarget(1.0f, samples);
+            if (samples == 0)
+                SetCoefficients(1.0f);
+        }
+
+        float Process(float input)
+        {
+            if (progress.IsMoving())
+                SetCoefficients(progress.Next());
+            if (path == 0.0 && !progress.IsMoving())
+                return input;
+
+            double output = input;
+            for (int i = 0; i < sectionCount; ++i)
+            {
+                Section& section = sections[i];
+                output = section.filter.Process(output, section.current);
+            }
+            return static_cast<float>(output);
+        }
+
+    private:
+        static Coefficients Identity() { return { 1.0, 0.0, 0.0, 0.0, 0.0 }; }
+
+        // Second-order high shelf, with unity DC gain and shelf slope S = 1.
+        static Coefficients HighShelf(double frequency, float rate, double lossDb)
+        {
+            const double a = std::pow(10.0, -lossDb / 40.0);
+            const double omega = 2.0 * Pi * frequency / rate;
+            const double cosine = std::cos(omega);
+            const double plus = a + 1.0, minus = a - 1.0;
+            const double slope = std::sqrt(2.0 * a) * std::sin(omega);
+            const double scale = 1.0 / (plus - minus * cosine + slope);
+            return { a * (plus + minus * cosine + slope) * scale,
+                -2.0 * a * (minus + plus * cosine) * scale,
+                a * (plus + minus * cosine - slope) * scale,
+                2.0 * (minus - plus * cosine) * scale,
+                (plus - minus * cosine - slope) * scale };
+        }
+
+        void SetCoefficients(double amount)
+        {
+            for (Section& section : sections)
+            {
+                const auto& a = section.start;
+                const auto& b = section.target;
+                section.current = { a.b0 + amount * (b.b0 - a.b0), a.b1 + amount * (b.b1 - a.b1),
+                    a.b2 + amount * (b.b2 - a.b2), a.a1 + amount * (b.a1 - a.a1), a.a2 + amount * (b.a2 - a.a2) };
+                if (amount == 1.0 && section.target.b0 == 1.0)
+                    section.filter.Reset();
+            }
+        }
+
+        struct Section
+        {
+            Biquad filter;
+            Coefficients start = Identity(), target = Identity(), current = Identity();
+        };
+        Section sections[AirAbsorptionResponse::ShelfCount];
+        LinearRamp progress{ 1.0f };
+        double path = 0.0;
+        float sampleRate = 0.0f, pressureKPa = 0.0f, smoothingMs = 0.0f;
+        int sectionCount = 0;
+        bool initialized = false;
+    };
+
     struct CrossoverDesign
     {
         Coefficients low, high, allpass;

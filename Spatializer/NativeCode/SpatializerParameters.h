@@ -3,6 +3,8 @@
 namespace Spatializer
 {
     constexpr int MaxProbeToken = 16777215; // Exact integer range for the managed float parameter.
+    constexpr float ReferenceDistanceMeters = 1.0f;
+    constexpr float ReferencePressureKPa = 101.325f;
     // 기존 씬과 SpatializerGain이 0~3번을 사용하므로 기존 번호를 유지하고 새 파라미터는 끝에만 추가한다.
     enum Parameter
     {
@@ -12,6 +14,7 @@ namespace Spatializer
         P_BAND_DRIVE_LOW, P_BAND_DRIVE_LOW_MID, P_BAND_DRIVE_HIGH_MID, P_BAND_DRIVE_HIGH,
         P_BAND_WET_LOW, P_BAND_WET_LOW_MID, P_BAND_WET_HIGH_MID, P_BAND_WET_HIGH,
         P_MOTION_SMOOTHING_MS, P_FREE_FIELD_ATTENUATION, P_PROBE_TOKEN,
+        P_AIR_ABSORPTION, P_AIR_PRESSURE,
         P_NUM
     };
 
@@ -47,6 +50,8 @@ namespace Spatializer
         { "High Wet", "", 0, 1, 0, "High band saturation wet mix (0 = bypass)" },
         { "Motion Smooth", "ms", 0, 100, 5, "Sample-wise pan, blend and gain ramp time (0 = immediate)" },
         { "Free Field Attn", "", 0, 1, 0, "Free-field distance attenuation with a 1 m reference (1 Unity unit = 1 m)" },
-        { "Probe Token", "", 0, MaxProbeToken, 0, "Native level meter registration token (0 = off)" }
+        { "Probe Token", "", 0, MaxProbeToken, 0, "Native level meter registration token (0 = off)" },
+        { "Air Absorption", "", 0, 1, 0, "Enable frequency-dependent air absorption on the 3D direct signal" },
+        { "Air Pressure", "kPa", 20, 120, ReferencePressureKPa, "Local absolute atmospheric pressure" }
     };
 }

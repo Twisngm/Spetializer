@@ -4,6 +4,9 @@
 #include "SpatializerDSP.h"
 #include "SpatializerParameters.h"
 #include <atomic>
+#include <limits>
+#include <memory>
+#include <new>
 #include <thread>
 
 namespace Spatializer
@@ -13,6 +16,22 @@ namespace Spatializer
     constexpr int kMaxGridSide = 9;
     constexpr int kMaxProbePoints = 2048;
     constexpr unsigned int kMaxProbeFrames = 4096;
+    constexpr unsigned int kProbeHistoryFrames = 512;
+
+    struct ProbeHistory
+    {
+        float samples[kProbeHistoryFrames]{};
+        unsigned int next = 0;
+        unsigned int frames = 0;
+
+        void Push(float mono)
+        {
+            samples[next] = mono;
+            next = (next + 1) % kProbeHistoryFrames;
+            if (frames < kProbeHistoryFrames)
+                ++frames;
+        }
+    };
 
     struct ProbeFrame
     {
@@ -27,6 +46,10 @@ namespace Spatializer
         float worldToListener[9];
         unsigned int frames;
         std::uint32_t revision;
+        bool airAbsorption;
+        float airPressureKPa;
+        float sampleRate;
+        ProbeHistory history;
         ProbeFrame samples[kMaxProbeFrames];
     };
 
@@ -64,6 +87,11 @@ namespace Spatializer
             block.frames = slot->block.frames;
             block.revision = slot->block.revision;
             block.source = slot->block.source;
+            block.airAbsorption = slot->block.airAbsorption;
+            block.airPressureKPa = slot->block.airPressureKPa;
+            block.sampleRate = slot->block.sampleRate;
+            if (block.airAbsorption)
+                block.history = slot->block.history;
             memcpy(block.worldToListener, slot->block.worldToListener, sizeof(block.worldToListener));
             memcpy(block.samples, slot->block.samples, block.frames * sizeof(ProbeFrame));
         }
@@ -97,7 +125,11 @@ namespace Spatializer
         std::atomic<float> p[P_NUM];
         std::atomic<float> legacyDistanceGain{ 1.0f };
         SpatializerDSP::FourBandProcessor multiband;
+        SpatializerDSP::AirAbsorptionResponse airResponse;
+        SpatializerDSP::AirAbsorptionFilter airAbsorption;
         SpatializerDSP::MotionInterpolator motion;
+        ProbeHistory probeHistory;
+        float probeHistoryRate = 0.0f;
         UInt64 nextDspTick;
         bool hasDspTick;
 
@@ -105,7 +137,9 @@ namespace Spatializer
         void Reset()
         {
             multiband.Reset();
+            airAbsorption.Reset();
             motion.Reset();
+            probeHistory.frames = 0;
             hasDspTick = false;
         }
     };
@@ -177,11 +211,15 @@ namespace Spatializer
         return gains;
     }
 
+    static float MonoForPanning(const SpatializerDSP::StereoFrame& input)
+    {
+        return 0.5f * (input.left + input.right);
+    }
+
     static SpatializerDSP::StereoFrame RenderStereoFrame(const SpatializerDSP::StereoFrame& input,
-        const StereoGains& pan, float blend, float gain, float distanceGain)
+        float mono, const StereoGains& pan, float blend, float gain, float distanceGain)
     {
         const float dryMix = 1.0f - blend;
-        const float mono = 0.5f * (input.left + input.right);
         const float pannedLeft = mono * pan.left;
         const float pannedRight = mono * pan.right;
         const float mixedLeft = (input.left * dryMix + pannedLeft * blend) * gain;
@@ -219,11 +257,84 @@ namespace Spatializer
     static float FreeFieldDistanceGain(double distance)
     {
         // One Unity unit is one meter. Sample amplitude follows sound pressure (1/r).
-        constexpr double referenceDistance = 1.0;
-        return distance > referenceDistance ? static_cast<float>(referenceDistance / distance) : 1.0f;
+        return distance > ReferenceDistanceMeters ? static_cast<float>(ReferenceDistanceMeters / distance) : 1.0f;
     }
 
-    static float MeasureProbePower(const ProbeBlock& block, float offsetX, float offsetY, float offsetZ)
+    static double AirPathMeters(double distance)
+    {
+        return distance > ReferenceDistanceMeters ? distance - ReferenceDistanceMeters : 0.0;
+    }
+
+    // All probes receive the same source block. Cache the air-filtered mono signal at
+    // one-meter distance intervals and interpolate it before distance gain and panning.
+    class ProbeAirCache
+    {
+    public:
+        struct Signal
+        {
+            const float* nearer;
+            const float* farther;
+            float fraction;
+        };
+
+        explicit ProbeAirCache(const ProbeBlock& sourceBlock) : block(sourceBlock)
+        {
+            if (block.airAbsorption)
+            {
+                response.Configure(block.sampleRate, block.airPressureKPa);
+                samples.reset(new (std::nothrow) float[kSlots * block.frames]);
+                for (int& key : keys)
+                    key = -1;
+            }
+        }
+
+        Signal At(double path)
+        {
+            if (!samples || path <= 0.0 || path >= (std::numeric_limits<int>::max)())
+                return {};
+            const int wholeMeters = static_cast<int>(path);
+            const float fraction = static_cast<float>(path - wholeMeters);
+            return { AtWholeMeter(wholeMeters),
+                fraction > 0.0f ? AtWholeMeter(wholeMeters + 1) : nullptr, fraction };
+        }
+
+        void Prepare(SpatializerDSP::AirAbsorptionFilter& filter, double path) const
+        {
+            filter.Configure(path, response, 0.0f);
+            const ProbeHistory& history = block.history;
+            unsigned int index = (history.next + kProbeHistoryFrames - history.frames) % kProbeHistoryFrames;
+            for (unsigned int n = 0; n < history.frames; ++n)
+            {
+                filter.Process(history.samples[index]);
+                index = (index + 1) % kProbeHistoryFrames;
+            }
+        }
+
+    private:
+        const float* AtWholeMeter(int path)
+        {
+            const int slot = path % kSlots;
+            float* output = samples.get() + slot * block.frames;
+            if (keys[slot] != path)
+            {
+                SpatializerDSP::AirAbsorptionFilter filter;
+                if (path > 0)
+                    Prepare(filter, path);
+                for (unsigned int n = 0; n < block.frames; ++n)
+                    output[n] = filter.Process(MonoForPanning(block.samples[n].input));
+                keys[slot] = path;
+            }
+            return output;
+        }
+
+        static constexpr int kSlots = 128;
+        const ProbeBlock& block;
+        SpatializerDSP::AirAbsorptionResponse response;
+        std::unique_ptr<float[]> samples;
+        int keys[kSlots];
+    };
+
+    static float MeasureProbePower(const ProbeBlock& block, ProbeAirCache& airCache, float offsetX, float offsetY, float offsetZ)
     {
         // A virtual receiver faces the same direction as the active listener.
         const float* m = block.worldToListener;
@@ -232,14 +343,23 @@ namespace Spatializer
         const float z = -(m[6] * offsetX + m[7] * offsetY + m[8] * offsetZ);
         const StereoGains pan = CalculateEqualPowerGains(CalculatePan(x, sqrtf(x * x + z * z)));
         const double xd = x, yd = y, zd = z;
-        const float distanceGain = FreeFieldDistanceGain(std::sqrt(xd * xd + yd * yd + zd * zd));
+        const double distance = std::sqrt(xd * xd + yd * yd + zd * zd);
+        const float distanceGain = FreeFieldDistanceGain(distance);
+        const double path = block.airAbsorption ? AirPathMeters(distance) : 0.0;
+        const auto air = airCache.At(path);
+        SpatializerDSP::AirAbsorptionFilter fallback;
+        if (path > 0.0 && air.nearer == nullptr)
+            airCache.Prepare(fallback, path);
 
         double sum = 0.0;
         for (unsigned int n = 0; n < block.frames; ++n)
         {
             const ProbeFrame& frame = block.samples[n];
+            float mono = air.nearer ? air.nearer[n] : fallback.Process(MonoForPanning(frame.input));
+            if (air.farther)
+                mono += (air.farther[n] - mono) * air.fraction;
             const SpatializerDSP::StereoFrame output =
-                RenderStereoFrame(frame.input, pan, frame.blend, frame.gain, distanceGain);
+                RenderStereoFrame(frame.input, mono, pan, frame.blend, frame.gain, distanceGain);
             const double left = output.left, right = output.right;
             sum += left * left + right * right;
         }
@@ -351,15 +471,20 @@ namespace Spatializer
         const float sampleRate = state->samplerate >= 1000 ? static_cast<float>(state->samplerate) : 48000.0f;
         StoreCurrentSpatialization(geometry.x, geometry.y, geometry.z, geometry.azimuthDegrees, geometry.elevationDegrees);
 
+        const bool freeField = parameters[P_FREE_FIELD_ATTENUATION] >= 0.5f;
+        const bool airEnabled = isStereo && parameters[P_AIR_ABSORPTION] >= 0.5f;
+        double distance = 0.0;
+        if (freeField || airEnabled)
+        {
+            const double x = geometry.x, y = geometry.y, z = geometry.z;
+            distance = std::sqrt(x * x + y * y + z * z);
+        }
         float distanceGain = 1.0f;
         // Hosts predating the flag still apply the callback's distance gain themselves.
         if (appliesDistanceGain)
         {
-            if (parameters[P_FREE_FIELD_ATTENUATION] >= 0.5f)
-            {
-                const double x = geometry.x, y = geometry.y, z = geometry.z;
-                distanceGain = FreeFieldDistanceGain(std::sqrt(x * x + y * y + z * z));
-            }
+            if (freeField)
+                distanceGain = FreeFieldDistanceGain(distance);
             else
                 distanceGain = data->legacyDistanceGain.load(std::memory_order_relaxed);
         }
@@ -376,6 +501,8 @@ namespace Spatializer
         if (!isStereo)
         {
             data->multiband.Reset();
+            data->airAbsorption.Reset();
+            data->probeHistory.frames = 0;
             // Modern hosts delegate attenuation even when the stereo effects are bypassed.
             for (unsigned int n = 0; n < length; ++n)
             {
@@ -391,10 +518,19 @@ namespace Spatializer
         for (int b = 0; b < SpatializerDSP::BandCount; ++b)
             bands[b] = { parameters[P_BAND_GAIN_LOW + b], parameters[P_BAND_DRIVE_LOW + b], parameters[P_BAND_WET_LOW + b] };
         data->multiband.Configure(sampleRate, &parameters[P_CROSSOVER_LOW], parameters[P_MULTIBAND] >= 0.5f, bands);
+        const float pressure = parameters[P_AIR_PRESSURE];
+        data->airResponse.Configure(sampleRate, pressure);
+        data->airAbsorption.Configure(airEnabled ? AirPathMeters(distance) : 0.0, data->airResponse,
+            parameters[P_MOTION_SMOOTHING_MS]);
 
         ProbeSlot* capture = nullptr;
-        if (appliesDistanceGain && parameters[P_FREE_FIELD_ATTENUATION] >= 0.5f)
-            capture = TryLockProbe(static_cast<int>(parameters[P_PROBE_TOKEN]));
+        const int probeToken = appliesDistanceGain && freeField ? static_cast<int>(parameters[P_PROBE_TOKEN]) : 0;
+        if (probeToken != 0)
+            capture = TryLockProbe(probeToken);
+        const bool keepProbeHistory = probeToken != 0 && airEnabled;
+        if (!keepProbeHistory || data->probeHistoryRate != sampleRate)
+            data->probeHistory.frames = 0;
+        data->probeHistoryRate = sampleRate;
         // Keep the newest frames if an unusually large host block exceeds the capture buffer.
         const unsigned int firstCapturedFrame = length > kMaxProbeFrames ? length - kMaxProbeFrames : 0;
 
@@ -410,12 +546,19 @@ namespace Spatializer
                 panGains = CalculateEqualPowerGains(controls.pan);
                 previousPan = controls.pan;
             }
-            const SpatializerDSP::StereoFrame output =
-                RenderStereoFrame(processed, panGains, controls.blend, controls.gain, controls.distanceGain);
+            const float mono = MonoForPanning(processed);
+            const SpatializerDSP::StereoFrame output = RenderStereoFrame(processed, data->airAbsorption.Process(mono),
+                panGains, controls.blend, controls.gain, controls.distanceGain);
             outbuffer[n * 2] = output.left;
             outbuffer[n * 2 + 1] = output.right;
             if (capture != nullptr && n >= firstCapturedFrame)
+            {
+                if (airEnabled && n == firstCapturedFrame)
+                    capture->block.history = data->probeHistory;
                 capture->block.samples[n - firstCapturedFrame] = { processed, controls.blend, controls.gain };
+            }
+            if (keepProbeHistory)
+                data->probeHistory.Push(mono);
         }
         if (capture != nullptr)
         {
@@ -423,6 +566,9 @@ namespace Spatializer
             const float* m = spatializer.listenermatrix;
             const float* s = spatializer.sourcematrix;
             ProbeBlock& block = capture->block;
+            block.airAbsorption = airEnabled;
+            block.airPressureKPa = pressure;
+            block.sampleRate = sampleRate;
             block.source = { s[12], s[13], s[14] };
             const float rotation[] = { m[0], m[4], m[8], m[1], m[5], m[9], m[2], m[6], m[10] };
             memcpy(block.worldToListener, rotation, sizeof(rotation));
@@ -509,12 +655,13 @@ extern "C" UNITY_AUDIODSP_EXPORT_API int Spatializer_ReadLevelProbeGrid(int toke
     if (!CopyProbeBlock(token, *revision, block))
         return 0;
 
+    ProbeAirCache airCache(block);
     const float step = 2.0f * radius / (side - 1);
     int index = 0;
     for (int z = 0; z < side; ++z)
         for (int y = 0; y < side; ++y)
             for (int x = 0; x < side; ++x)
-                powers[index++] = MeasureProbePower(block, x * step - radius, y * step - radius, z * step - radius);
+                powers[index++] = MeasureProbePower(block, airCache, x * step - radius, y * step - radius, z * step - radius);
     sourceXYZ[0] = block.source.x;
     sourceXYZ[1] = block.source.y;
     sourceXYZ[2] = block.source.z;
@@ -534,10 +681,11 @@ extern "C" UNITY_AUDIODSP_EXPORT_API int Spatializer_ReadLevelProbePoints(int to
     if (!CopyProbeBlock(token, *revision, block))
         return 0;
 
+    ProbeAirCache airCache(block);
     for (int i = 0; i < count; ++i)
     {
         const float* point = positions + i * 3;
-        powers[i] = MeasureProbePower(block, point[0] - block.source.x,
+        powers[i] = MeasureProbePower(block, airCache, point[0] - block.source.x,
             point[1] - block.source.y, point[2] - block.source.z);
     }
     *revision = block.revision;

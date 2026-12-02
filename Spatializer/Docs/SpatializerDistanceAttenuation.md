@@ -32,10 +32,12 @@ Spatial Blend가 1이면 거리 Gain을 그대로 적용한다. 중간 Blend에�
 
 ## 3인칭 오브젝트 표면의 음향 레벨
 
-`SampleScene`은 1인칭 `Main Camera`로 시작한다. Game 창에서 Tab을 누르면 고정된 3인칭 `Observation Camera`로 전환되고, 한 번 더 누르면 1인칭으로 돌아간다. 두 시점에서 `Main Camera`에 달린 AudioListener가 수음 기준이다. Space로 음원을 정지하거나 다시 재생할 수 있다.
+`SampleScene`은 1인칭 `Main Camera`를 주 화면에, 고정된 3인칭 `Observation Camera`를 우측 하단의 작은 화면에 표시한다. Game 창에서 Tab을 누를 때마다 두 화면의 위치가 바뀐다. 작은 화면은 `Camera Preview` 오브젝트의 Raw Image에 표시된다. 두 시점에서 `Main Camera`에 달린 AudioListener가 수음 기준이다. Space로 음원을 정지하거나 다시 재생할 수 있다.
 
 `Spatial Level Map`은 3인칭 시야 절두체에서 `View Probe Depth`(샘플 씬은 30유닛)까지의 15×9×11 격자를 측정한다. 셰이더는 카메라 깊이로 현재 보이는 불투명 표면의 위치를 구하고 그 위치의 파워를 보간한다. 바닥과 박스 표면에서 높은 레벨은 주황색, 낮은 레벨은 청록색과 파란색으로 나타난다. 음원을 정지하면 색상이 사라진다.
 
 최신 스테레오 DSP 블록의 4밴드 처리와 샘플별 출력 Gain, Spatial Blend를 가져온다. 각 수음점에 동일한 패닝과 역거리 Gain을 적용해 좌우 출력 샘플의 평균 제곱을 측정한다. 수음점은 블록 동안 고정된 위치에서 활성 리스너와 같은 방향을 바라본다. 셰이더는 표면의 파워를 `10 log10(파워)`로 변환해 네이티브 Spatializer 출력 기준 dBFS를 구한다.
+
+측정값은 초당 최대 20회 갱신하며, 화면에 표시하는 레벨은 매 프레임 완만하게 변한다. `Level Attack Seconds`(기본 0.18초)는 상승, `Level Release Seconds`(기본 0.45초)는 하강의 반응 속도를 정한다. 값이 클수록 순간 피크나 짧은 음량 저하에 덜 민감하다. 각 값을 0으로 설정하면 해당 방향의 변화가 즉시 반영된다.
 
 다른 음원에 연결할 때는 스테레오 프로젝트에서 `Spatialize`와 `Spatializer Distance Attenuation`을 켠다. `Spatial Level Map`에 표시용 카메라와 `Spatializer/Acoustic Surface` 셰이더를 지정한다. 카메라 측정 깊이, 표면 색상 불투명도와 dBFS 범위는 Inspector에서 조정할 수 있다. Built-in Render Pipeline의 카메라 깊이 텍스처와 네이티브 DLL의 수음점 API를 사용한다.

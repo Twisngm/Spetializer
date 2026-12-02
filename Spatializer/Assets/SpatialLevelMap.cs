@@ -30,10 +30,17 @@ public sealed class SpatialLevelMap : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float surfaceOpacity = 0.55f;
     [SerializeField, Range(-90f, -20f)] private float quietLevelDb = -48f;
     [SerializeField, Range(-36f, 0f)] private float loudLevelDb = -18f;
+    [Tooltip("Response time in seconds when the displayed level rises. Set to 0 for an immediate response.")]
+    [SerializeField, Min(0f)] private float levelAttackSeconds = 0.18f;
+    [Tooltip("Response time in seconds when the displayed level falls. Set to 0 for an immediate response.")]
+    [SerializeField, Min(0f)] private float levelReleaseSeconds = 0.45f;
     [SerializeField] private bool spaceTogglesSource;
 
     private readonly float[] positions = new float[ViewCells * 3];
-    private readonly float[] powers = new float[ViewCells];
+    private readonly float[] probePowers = new float[ViewCells];
+    private readonly float[] targetLevelsDb = new float[ViewCells];
+    private readonly float[] displayedLevelsDb = new float[ViewCells];
+    private readonly float[] displayedPowers = new float[ViewCells];
     private AudioSource audioSource;
     private Camera renderCamera;
     private Material surfaceMaterial;
@@ -47,7 +54,6 @@ public sealed class SpatialLevelMap : MonoBehaviour
     private Matrix4x4 measuredViewProjection;
     private Vector4 measuredEyeRow;
     private Vector4 measuredDepths;
-    private float peakPower;
     private bool hasMeasurement;
     private bool captureRequested;
 
@@ -146,19 +152,24 @@ public sealed class SpatialLevelMap : MonoBehaviour
         if (now >= nextUpdate)
         {
             nextUpdate = now + DisplayInterval;
-            captureRequested = audioSource.SetSpatializerFloat(ProbeTokenParameter, probeToken);
-            if (!captureRequested)
-                hasMeasurement = false;
-            else if (MeasureViewProbes())
+            bool requested = audioSource.SetSpatializerFloat(ProbeTokenParameter, probeToken);
+            captureRequested |= requested;
+            if (requested && MeasureViewProbes())
             {
                 lastMeasurement = now;
                 hasMeasurement = true;
             }
         }
 
-        float floorPower = Mathf.Pow(10f, quietLevelDb / 10f);
-        if (!hasMeasurement || now - lastMeasurement > CaptureTimeout || peakPower <= floorPower)
+        if (!hasMeasurement)
             return;
+
+        bool captureIsFresh = now - lastMeasurement <= CaptureTimeout;
+        if (!UpdateDisplayTexture(Time.unscaledDeltaTime, captureIsFresh))
+        {
+            hasMeasurement = captureIsFresh;
+            return;
+        }
 
         float levelSpan = Mathf.Max(1f, loudLevelDb - quietLevelDb);
         surfaceProperties.SetVector(LevelRange, new Vector4(quietLevelDb, 1f / levelSpan, surfaceOpacity, 0f));
@@ -207,18 +218,96 @@ public sealed class SpatialLevelMap : MonoBehaviour
                 }
         }
 
-        if (Spatializer_ReadLevelProbePoints(probeToken, ref revision, positions, powers, ViewCells) != 1)
+        if (Spatializer_ReadLevelProbePoints(probeToken, ref revision, positions, probePowers, ViewCells) != 1)
             return false;
 
-        peakPower = 0f;
-        foreach (float power in powers)
-            peakPower = Mathf.Max(peakPower, power);
-        viewTexture.SetPixelData(powers, 0);
-        viewTexture.Apply(false);
         Matrix4x4 view = renderCamera.worldToCameraMatrix;
-        measuredViewProjection = renderCamera.projectionMatrix * view;
+        Matrix4x4 viewProjection = renderCamera.projectionMatrix * view;
+        Vector4 depths = new Vector4(near, far, 1f / (far - near), 0f);
+        if (!hasMeasurement)
+            Array.Fill(displayedLevelsDb, quietLevelDb);
+        else if (viewProjection != measuredViewProjection || depths != measuredDepths)
+            ReprojectDisplayedLevels();
+
+        for (int i = 0; i < ViewCells; i++)
+            targetLevelsDb[i] = 10f * Mathf.Log10(Mathf.Max(1e-12f, probePowers[i]));
+
+        measuredViewProjection = viewProjection;
         measuredEyeRow = view.GetRow(2);
-        measuredDepths = new Vector4(near, far, 1f / (far - near), 0f);
+        measuredDepths = depths;
         return true;
+    }
+
+    private bool UpdateDisplayTexture(float deltaTime, bool captureIsFresh)
+    {
+        float attack = levelAttackSeconds > 0f ? 1f - Mathf.Exp(-deltaTime / levelAttackSeconds) : 1f;
+        float release = levelReleaseSeconds > 0f ? 1f - Mathf.Exp(-deltaTime / levelReleaseSeconds) : 1f;
+        float maxDisplayDb = Mathf.Max(quietLevelDb + 1f, loudLevelDb);
+        bool visible = false;
+
+        for (int i = 0; i < ViewCells; i++)
+        {
+            float previous = Mathf.Clamp(displayedLevelsDb[i], quietLevelDb, maxDisplayDb);
+            float target = captureIsFresh ? Mathf.Clamp(targetLevelsDb[i], quietLevelDb, maxDisplayDb) : quietLevelDb;
+            float level = Mathf.Lerp(previous, target, target > previous ? attack : release);
+            if (target == quietLevelDb && level - quietLevelDb < 0.01f)
+                level = quietLevelDb;
+
+            displayedLevelsDb[i] = level;
+            displayedPowers[i] = Mathf.Pow(10f, level * 0.1f);
+            visible |= level > quietLevelDb;
+        }
+
+        if (visible)
+        {
+            viewTexture.SetPixelData(displayedPowers, 0);
+            viewTexture.Apply(false);
+        }
+        return visible;
+    }
+
+    private void ReprojectDisplayedLevels()
+    {
+        // Match the previous grid by world position when the camera moves or changes aspect ratio.
+        for (int i = 0; i < ViewCells; i++)
+        {
+            int offset = i * 3;
+            var world = new Vector4(positions[offset], positions[offset + 1], positions[offset + 2], 1f);
+            displayedPowers[i] = SampleDisplayedLevel(world);
+        }
+        Array.Copy(displayedPowers, displayedLevelsDb, ViewCells);
+    }
+
+    private float SampleDisplayedLevel(Vector4 world)
+    {
+        Vector4 clip = measuredViewProjection * world;
+        if (clip.w <= 0f)
+            return quietLevelDb;
+
+        float x = clip.x / clip.w * 0.5f + 0.5f;
+        float y = clip.y / clip.w * 0.5f + 0.5f;
+        float z = (-Vector4.Dot(measuredEyeRow, world) - measuredDepths.x) * measuredDepths.z;
+        const float edgeTolerance = 0.0001f;
+        if (x < -edgeTolerance || x > 1f + edgeTolerance || y < -edgeTolerance || y > 1f + edgeTolerance ||
+            z < -edgeTolerance || z > 1f + edgeTolerance)
+            return quietLevelDb;
+
+        x = Mathf.Clamp01(x) * (ViewWidth - 1);
+        y = Mathf.Clamp01(y) * (ViewHeight - 1);
+        z = Mathf.Clamp01(z) * (ViewSlices - 1);
+        int x0 = Mathf.Min((int)x, ViewWidth - 2);
+        int y0 = Mathf.Min((int)y, ViewHeight - 2);
+        int z0 = Mathf.Min((int)z, ViewSlices - 2);
+        int index = x0 + ViewWidth * (y0 + ViewHeight * z0);
+        float lower = SampleDisplayedLevelSlice(index, x - x0, y - y0);
+        float upper = SampleDisplayedLevelSlice(index + ViewWidth * ViewHeight, x - x0, y - y0);
+        return Mathf.Lerp(lower, upper, z - z0);
+    }
+
+    private float SampleDisplayedLevelSlice(int index, float x, float y)
+    {
+        float bottom = Mathf.Lerp(displayedLevelsDb[index], displayedLevelsDb[index + 1], x);
+        float top = Mathf.Lerp(displayedLevelsDb[index + ViewWidth], displayedLevelsDb[index + ViewWidth + 1], x);
+        return Mathf.Lerp(bottom, top, y);
     }
 }

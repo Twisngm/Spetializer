@@ -80,7 +80,7 @@ Shader "Spatializer/Acoustic Surface"
                 float power = SamplePower(world / world.w);
                 float db = 10.0 * log10(max(1e-12, power));
                 float level = saturate((db - _LevelRange.x) * _LevelRange.y);
-                return float4(LevelColor(level), sqrt(level) * _LevelRange.z);
+                return float4(LevelColor(level), smoothstep(0.0, 1.0, level) * _LevelRange.z);
             }
             ENDCG
         }

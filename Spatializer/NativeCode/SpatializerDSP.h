@@ -117,23 +117,27 @@ namespace SpatializerDSP
         double z1, z2;
     };
 
-    // ISO 9613-1 pure-tone air absorption. Temperature and RH are fixed by the caller's
-    // default atmosphere until the plugin exposes them as environmental settings.
     struct Atmosphere
     {
-        explicit Atmosphere(double pressure) : pressureKPa(pressure) {}
-        double pressureKPa;
-        double temperatureKelvin = 293.15;
-        double relativeHumidityPercent = 50.0;
+        float pressureKPa;
+        float temperatureCelsius;
+        float relativeHumidityPercent;
+
+        bool operator==(const Atmosphere& other) const
+        {
+            return pressureKPa == other.pressureKPa && temperatureCelsius == other.temperatureCelsius &&
+                relativeHumidityPercent == other.relativeHumidityPercent;
+        }
     };
 
+    // ISO 9613-1 pure-tone air absorption.
     class AirAbsorptionModel
     {
     public:
         explicit AirAbsorptionModel(const Atmosphere& air)
         {
             const double pressureRatio = air.pressureKPa / 101.325;
-            const double temperature = air.temperatureKelvin;
+            const double temperature = air.temperatureCelsius + 273.15;
             const double temperatureRatio = temperature / 293.15;
             const double saturationRatio = std::pow(10.0, 4.6151 - 6.8346 * std::pow(273.16 / temperature, 1.261));
             const double waterPercent = air.relativeHumidityPercent * saturationRatio / pressureRatio;
@@ -162,16 +166,16 @@ namespace SpatializerDSP
         static constexpr int ShelfCount = 7;
         struct Shelf { double centerHz, lossDbPerMeter; };
 
-        void Configure(float rate, float pressure)
+        void Configure(float rate, const Atmosphere& air)
         {
-            if (rate == sampleRate && pressure == pressureKPa)
+            if (rate == sampleRate && air == atmosphere)
                 return;
             sampleRate = rate;
-            pressureKPa = pressure;
+            atmosphere = air;
             count = 0;
 
             const double anchors[ShelfCount] = { 500, 1000, 2000, 4000, 8000, 12000, 20000 };
-            const AirAbsorptionModel model(Atmosphere{ pressure });
+            const AirAbsorptionModel model(air);
             const double upperFrequency = rate * 0.45;
             double previous = 250.0;
             for (double anchor : anchors)
@@ -187,7 +191,8 @@ namespace SpatializerDSP
         }
 
         Shelf shelves[ShelfCount];
-        float sampleRate = 0.0f, pressureKPa = 0.0f;
+        float sampleRate = 0.0f;
+        Atmosphere atmosphere{};
         int count = 0;
     };
 
@@ -201,8 +206,8 @@ namespace SpatializerDSP
         void Configure(double pathMeters, const AirAbsorptionResponse& response, float milliseconds)
         {
             const float rate = response.sampleRate;
-            const float pressure = response.pressureKPa;
-            if (initialized && pathMeters == path && rate == sampleRate && pressure == pressureKPa && milliseconds == smoothingMs)
+            if (initialized && pathMeters == path && rate == sampleRate && response.atmosphere == atmosphere &&
+                milliseconds == smoothingMs)
                 return;
 
             const bool snap = !initialized || rate != sampleRate;
@@ -210,7 +215,7 @@ namespace SpatializerDSP
             initialized = true;
             path = pathMeters;
             sampleRate = rate;
-            pressureKPa = pressure;
+            atmosphere = response.atmosphere;
             smoothingMs = milliseconds;
             sectionCount = response.count;
             if (alreadyBypassed && path == 0.0)
@@ -297,7 +302,8 @@ namespace SpatializerDSP
         Section sections[AirAbsorptionResponse::ShelfCount];
         LinearRamp progress{ 1.0f };
         double path = 0.0;
-        float sampleRate = 0.0f, pressureKPa = 0.0f, smoothingMs = 0.0f;
+        float sampleRate = 0.0f, smoothingMs = 0.0f;
+        Atmosphere atmosphere{};
         int sectionCount = 0;
         bool initialized = false;
     };

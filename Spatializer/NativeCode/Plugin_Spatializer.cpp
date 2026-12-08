@@ -47,7 +47,7 @@ namespace Spatializer
         unsigned int frames;
         std::uint32_t revision;
         bool airAbsorption;
-        float airPressureKPa;
+        SpatializerDSP::Atmosphere atmosphere;
         float sampleRate;
         ProbeHistory history;
         ProbeFrame samples[kMaxProbeFrames];
@@ -88,7 +88,7 @@ namespace Spatializer
             block.revision = slot->block.revision;
             block.source = slot->block.source;
             block.airAbsorption = slot->block.airAbsorption;
-            block.airPressureKPa = slot->block.airPressureKPa;
+            block.atmosphere = slot->block.atmosphere;
             block.sampleRate = slot->block.sampleRate;
             if (block.airAbsorption)
                 block.history = slot->block.history;
@@ -281,7 +281,7 @@ namespace Spatializer
         {
             if (block.airAbsorption)
             {
-                response.Configure(block.sampleRate, block.airPressureKPa);
+                response.Configure(block.sampleRate, block.atmosphere);
                 samples.reset(new (std::nothrow) float[kSlots * block.frames]);
                 for (int& key : keys)
                     key = -1;
@@ -518,8 +518,9 @@ namespace Spatializer
         for (int b = 0; b < SpatializerDSP::BandCount; ++b)
             bands[b] = { parameters[P_BAND_GAIN_LOW + b], parameters[P_BAND_DRIVE_LOW + b], parameters[P_BAND_WET_LOW + b] };
         data->multiband.Configure(sampleRate, &parameters[P_CROSSOVER_LOW], parameters[P_MULTIBAND] >= 0.5f, bands);
-        const float pressure = parameters[P_AIR_PRESSURE];
-        data->airResponse.Configure(sampleRate, pressure);
+        const SpatializerDSP::Atmosphere atmosphere{ parameters[P_AIR_PRESSURE],
+            parameters[P_AIR_TEMPERATURE], parameters[P_AIR_HUMIDITY] };
+        data->airResponse.Configure(sampleRate, atmosphere);
         data->airAbsorption.Configure(airEnabled ? AirPathMeters(distance) : 0.0, data->airResponse,
             parameters[P_MOTION_SMOOTHING_MS]);
 
@@ -567,7 +568,7 @@ namespace Spatializer
             const float* s = spatializer.sourcematrix;
             ProbeBlock& block = capture->block;
             block.airAbsorption = airEnabled;
-            block.airPressureKPa = pressure;
+            block.atmosphere = atmosphere;
             block.sampleRate = sampleRate;
             block.source = { s[12], s[13], s[14] };
             const float rotation[] = { m[0], m[4], m[8], m[1], m[5], m[9], m[2], m[6], m[10] };

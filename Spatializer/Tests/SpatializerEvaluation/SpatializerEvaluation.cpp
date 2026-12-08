@@ -564,7 +564,9 @@ void AirAbsorptionChecks(CreateLevelProbe createProbe, DestroyLevelProbe destroy
     using namespace Spatializer;
     constexpr int frames = 1024;
     std::array<float, 2 * frames> input{}, full{}, dry{}, partial{}, bypass{};
-    auto measure = [&](int rate, float frequency, float distance, float pressure, bool checkProbe)
+    auto measure = [&](int rate, float frequency, float distance, float pressure, bool checkProbe,
+                       float temperature = ReferenceTemperatureCelsius, float humidity = ReferenceHumidityPercent,
+                       const std::string& suffix = "")
     {
         Source wet(rate), flat(rate), twoD(rate), mixed(rate);
         for (Source* source : { &wet, &flat, &twoD, &mixed })
@@ -582,6 +584,15 @@ void AirAbsorptionChecks(CreateLevelProbe createProbe, DestroyLevelProbe destroy
 
         for (int block = 0; block < 6; ++block)
         {
+            // Let the filters cache the default climate before changing it in place.
+            if (block == 3)
+            {
+                for (Source* source : { &wet, &twoD, &mixed })
+                {
+                    source->Set(P_AIR_TEMPERATURE, temperature);
+                    source->Set(P_AIR_HUMIDITY, humidity);
+                }
+            }
             for (int n = 0; n < frames; ++n)
                 input[2 * n] = input[2 * n + 1] =
                     static_cast<float>(0.125 * std::sin(2 * Pi * frequency * (block * frames + n) / rate));
@@ -608,7 +619,6 @@ void AirAbsorptionChecks(CreateLevelProbe createProbe, DestroyLevelProbe destroy
             const int status = readPoints(token, &revision, listener, &power, 1);
             destroyProbe(token);
             Require(status == 1, "air absorption probe block missing");
-            const std::string suffix = distance == 30 ? "" : "_interpolated";
             Check("air_probe_matches_listener" + suffix, std::abs(power - wetPower / full.size()), 1e-8,
                 "stationary probe with captured pre-roll and distance cache");
             Check("air_spatial_blend_zero" + suffix, dryError, 0, "2D stereo signal bypasses absorption exactly");
@@ -621,11 +631,19 @@ void AirAbsorptionChecks(CreateLevelProbe createProbe, DestroyLevelProbe destroy
     const double low = measure(48000, 1000, 30, ReferencePressureKPa, false);
     const double high = measure(48000, 8000, 30, ReferencePressureKPa, true);
     const double thinAir = measure(48000, 8000, 30, 20, false);
-    measure(48000, 8000, 30.5f, ReferencePressureKPa, true);
+    measure(48000, 8000, 30.5f, ReferencePressureKPa, true,
+        ReferenceTemperatureCelsius, ReferenceHumidityPercent, "_interpolated");
+    const double cold = measure(48000, 8000, 30, ReferencePressureKPa, true, 0, ReferenceHumidityPercent, "_cold");
+    const double dryAir = measure(48000, 8000, 30, ReferencePressureKPa, true, ReferenceTemperatureCelsius, 30, "_dry");
     Check("air_1khz_loss_db_error", std::abs(low - 0.135), 0.08, "shelf approximation at 101.325 kPa");
     Check("air_8khz_loss_db_error", std::abs(high - 3.053), 0.35, "shelf approximation at 101.325 kPa");
     Check("air_8khz_pressure_difference_db_error", std::abs((thinAir - high) - 0.731), 0.35,
         "lower pressure changes the modeled frequency response");
+    // The fixed shelf fit at 8 kHz shifts as the ISO relaxation frequencies move with temperature.
+    Check("air_8khz_temperature_difference_db_error", std::abs((cold - high) - 1.231), 0.5,
+        "changing only temperature updates the existing filter");
+    Check("air_8khz_humidity_difference_db_error", std::abs((dryAir - high) - 1.829), 0.35,
+        "changing only humidity updates the existing filter");
     Check("air_reference_distance_transparent", std::abs(measure(48000, 8000, 1, 20, false)), 0,
         "exact bypass at the 1 m reference");
     Check("air_low_sample_rate_response", std::abs(measure(8000, 2000, 30, ReferencePressureKPa, false) - 0.287),

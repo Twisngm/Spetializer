@@ -898,6 +898,7 @@ GameObject:
   - component: {fileID: 1834597023}
   - component: {fileID: 1834597024}
   - component: {fileID: 1834597025}
+  - component: {fileID: 1834597026}
   m_Layer: 0
   m_Name: TestSource
   m_TagString: Untagged
@@ -923,7 +924,7 @@ AudioSource:
   Loop: 1
   Mute: 0
   Spatialize: 1
-  SpatializePostEffects: 1
+  SpatializePostEffects: 0
   Priority: 128
   DopplerLevel: 0
   MinDistance: 1
@@ -1075,6 +1076,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5c72dd5a726d4385882684073ee9b2df, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  airAbsorption: 1
+  airPressure: 101.325
+  overrideTemperatureAndHumidity: 0
+  airTemperature: 20
+  airHumidity: 50
 --- !u!114 &1834597025
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1096,6 +1102,19 @@ MonoBehaviour:
   levelAttackSeconds: 0.18
   levelReleaseSeconds: 0.45
   spaceTogglesSource: 1
+--- !u!114 &1834597026
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1834597019}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a32cf8468d1d4e8e8be94aa7eb3197ee, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  logInterval: 0.5
 --- !u!1 &2049512883
 GameObject:
   m_ObjectHideFlags: 0

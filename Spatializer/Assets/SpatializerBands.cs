@@ -55,6 +55,16 @@ public sealed class SpatializerBands : MonoBehaviour
 
     private AudioSource audioSource;
 
+    // Match the sample-rate-dependent limits in SpatializerDSP::SanitizeCrossovers.
+    internal Vector3 GetEffectiveCrossovers(int sampleRate)
+    {
+        float maximum = Mathf.Clamp(sampleRate * 0.45f, 80f, 20000f);
+        float lowHz = Mathf.Clamp(lowCrossover, 20f, maximum - 2f);
+        float midHz = Mathf.Clamp(midCrossover, lowHz + 1f, maximum - 1f);
+        float highHz = Mathf.Clamp(highCrossover, midHz + 1f, maximum);
+        return new Vector3(lowHz, midHz, highHz);
+    }
+
     private void OnEnable()
     {
         ValidateSettings();

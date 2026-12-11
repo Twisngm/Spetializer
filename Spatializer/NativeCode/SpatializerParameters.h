@@ -17,6 +17,7 @@ namespace Spatializer
         P_BAND_WET_LOW, P_BAND_WET_LOW_MID, P_BAND_WET_HIGH_MID, P_BAND_WET_HIGH,
         P_MOTION_SMOOTHING_MS, P_FREE_FIELD_ATTENUATION, P_PROBE_TOKEN,
         P_AIR_ABSORPTION, P_AIR_PRESSURE, P_AIR_TEMPERATURE, P_AIR_HUMIDITY,
+        P_OCCLUSION, P_PRE_OCCLUSION_POWER,
         P_NUM
     };
 
@@ -56,6 +57,8 @@ namespace Spatializer
         { "Air Absorption", "", 0, 1, 0, "Enable frequency-dependent air absorption on the 3D direct signal" },
         { "Air Pressure", "kPa", 20, 120, ReferencePressureKPa, "Local absolute atmospheric pressure" },
         { "Air Temperature", "C", -20, 50, ReferenceTemperatureCelsius, "Air temperature in degrees Celsius" },
-        { "Air Humidity", "%", 0, 100, ReferenceHumidityPercent, "Relative humidity as a percentage" }
+        { "Air Humidity", "%", 0, 100, ReferenceHumidityPercent, "Relative humidity as a percentage" },
+        { "Occlusion", "", -1, 1, -1, "-1 = disabled, 0 = clear, 1 = blocked" },
+        { "Pre Occl Power", "", 0, 1, 0, "Read-only mean-square output before occlusion" }
     };
 }

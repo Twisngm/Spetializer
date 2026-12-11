@@ -124,9 +124,11 @@ namespace Spatializer
     {
         std::atomic<float> p[P_NUM];
         std::atomic<float> legacyDistanceGain{ 1.0f };
+        std::atomic<float> preOcclusionPower{ 0.0f };
         SpatializerDSP::FourBandProcessor multiband;
         SpatializerDSP::AirAbsorptionResponse airResponse;
         SpatializerDSP::AirAbsorptionFilter airAbsorption;
+        SpatializerDSP::OcclusionFilter occlusion;
         SpatializerDSP::MotionInterpolator motion;
         ProbeHistory probeHistory;
         float probeHistoryRate = 0.0f;
@@ -138,7 +140,9 @@ namespace Spatializer
         {
             multiband.Reset();
             airAbsorption.Reset();
+            occlusion.Reset();
             motion.Reset();
+            preOcclusionPower.store(0.0f, std::memory_order_relaxed);
             probeHistory.frames = 0;
             hasDspTick = false;
         }
@@ -416,7 +420,7 @@ namespace Spatializer
         EffectData* data = state->GetEffectData<EffectData>();
         if (index < 0 || index >= P_NUM)
             return UNITY_AUDIODSP_ERR_UNSUPPORTED;
-        if (!SpatializerDSP::IsFinite(value))
+        if (index == P_PRE_OCCLUSION_POWER || !SpatializerDSP::IsFinite(value))
             return UNITY_AUDIODSP_ERR_UNSUPPORTED;
         value = SpatializerDSP::Clamp(value, Parameters[index].minimum, Parameters[index].maximum);
         data->p[index].store(value, std::memory_order_relaxed);
@@ -429,7 +433,8 @@ namespace Spatializer
         if (index < 0 || index >= P_NUM)
             return UNITY_AUDIODSP_ERR_UNSUPPORTED;
         if (value != NULL)
-            *value = data->p[index].load(std::memory_order_relaxed);
+            *value = index == P_PRE_OCCLUSION_POWER ? data->preOcclusionPower.load(std::memory_order_relaxed)
+                : data->p[index].load(std::memory_order_relaxed);
         if (valuestr != NULL)
             valuestr[0] = 0;
         return UNITY_AUDIODSP_OK;
@@ -497,6 +502,9 @@ namespace Spatializer
             distanceGain
         };
         data->motion.Configure(position, target, sampleRate, parameters[P_MOTION_SMOOTHING_MS]);
+        const bool measureLevel = parameters[P_OCCLUSION] >= 0.0f;
+        data->occlusion.Configure(sampleRate, parameters[P_OCCLUSION]);
+        double powerSum = 0.0;
 
         if (!isStereo)
         {
@@ -508,9 +516,17 @@ namespace Spatializer
             {
                 const SpatializerDSP::SpatialControls controls = data->motion.Next();
                 const float attenuation = (1.0f - controls.blend) + controls.blend * controls.distanceGain;
+                const float occlusionAmount = controls.blend * data->occlusion.NextAmount();
                 for (int c = 0; c < outchannels; ++c)
-                    outbuffer[n * outchannels + c] = c < inchannels ? inbuffer[n * inchannels + c] * attenuation : 0.0f;
+                {
+                    const float dry = c < inchannels ? inbuffer[n * inchannels + c] * attenuation : 0.0f;
+                    if (measureLevel)
+                        powerSum += static_cast<double>(dry) * dry;
+                    outbuffer[n * outchannels + c] = data->occlusion.Process(dry, occlusionAmount, c);
+                }
             }
+            const float power = outchannels > 0 ? static_cast<float>(powerSum / (length * static_cast<double>(outchannels))) : 0.0f;
+            data->preOcclusionPower.store(SpatializerDSP::IsFinite(power) ? power : 0.0f, std::memory_order_relaxed);
             return UNITY_AUDIODSP_OK;
         }
 
@@ -548,8 +564,17 @@ namespace Spatializer
                 previousPan = controls.pan;
             }
             const float mono = MonoForPanning(processed);
-            const SpatializerDSP::StereoFrame output = RenderStereoFrame(processed, data->airAbsorption.Process(mono),
-                panGains, controls.blend, controls.gain, controls.distanceGain);
+            const float direct = data->airAbsorption.Process(mono);
+            const float occlusionAmount = data->occlusion.NextAmount();
+            const float audible = data->occlusion.Process(direct, occlusionAmount);
+            SpatializerDSP::StereoFrame output = RenderStereoFrame(processed, audible, panGains,
+                controls.blend, controls.gain, controls.distanceGain);
+            if (measureLevel)
+            {
+                const auto dry = occlusionAmount > 0.0f ? RenderStereoFrame(processed, direct, panGains,
+                    controls.blend, controls.gain, controls.distanceGain) : output;
+                powerSum += static_cast<double>(dry.left) * dry.left + static_cast<double>(dry.right) * dry.right;
+            }
             outbuffer[n * 2] = output.left;
             outbuffer[n * 2 + 1] = output.right;
             if (capture != nullptr && n >= firstCapturedFrame)
@@ -561,6 +586,8 @@ namespace Spatializer
             if (keepProbeHistory)
                 data->probeHistory.Push(mono);
         }
+        const float power = static_cast<float>(powerSum / (2.0 * length));
+        data->preOcclusionPower.store(SpatializerDSP::IsFinite(power) ? power : 0.0f, std::memory_order_relaxed);
         if (capture != nullptr)
         {
             const auto& spatializer = *state->spatializerdata;

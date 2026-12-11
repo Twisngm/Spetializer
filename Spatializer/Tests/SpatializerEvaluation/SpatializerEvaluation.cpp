@@ -656,6 +656,67 @@ void AirAbsorptionChecks(CreateLevelProbe createProbe, DestroyLevelProbe destroy
     Check("air_pressure_maximum", std::abs(source.Get(P_AIR_PRESSURE) - 120), 0, "kPa upper bound");
 }
 
+void OcclusionChecks()
+{
+    using namespace Spatializer;
+    constexpr int frames = 4800;
+    constexpr float thresholdPower = 1.0e-6f;
+    std::vector<float> input(2 * frames), output(2 * frames);
+    auto measure = [&](Source& source, float amplitude, int frequency, int channels = 2)
+    {
+        for (int frame = 0; frame < frames; ++frame)
+        {
+            const float sample = static_cast<float>(amplitude * std::sin(2 * Pi * frequency * frame / 48000));
+            for (int channel = 0; channel < channels; ++channel)
+                input[frame * channels + channel] = sample;
+        }
+        source.Process(input.data(), output.data(), frames, channels, channels);
+        double sum = 0;
+        for (int i = frames * channels / 2; i < frames * channels; ++i)
+            sum += static_cast<double>(output[i]) * output[i];
+        return sum / (frames * channels / 2);
+    };
+
+    Source source;
+    const double bypass = measure(source, 0.0021f, 100);
+    Check("occlusion_disabled_meter", source.Get(P_PRE_OCCLUSION_POWER), 0, "meter is opt-in");
+    source.Set(P_OCCLUSION, 0);
+    const double clear = measure(source, 0.0021f, 100);
+    const float clearPower = source.Get(P_PRE_OCCLUSION_POWER);
+    Check("occlusion_clear_passthrough", std::abs(clear - bypass), 0, "clear ray leaves the signal transparent");
+    Check("occlusion_meter_above_threshold", clearPower > thresholdPower ? 0 : 1, 0, "direct-path RMS exceeds -60 dBFS");
+    measure(source, 0.0019f, 100);
+    Check("occlusion_meter_below_threshold", source.Get(P_PRE_OCCLUSION_POWER) < thresholdPower ? 0 : 1, 0,
+        "direct-path RMS below -60 dBFS");
+
+    source.Set(P_OCCLUSION, 1);
+    const double blockedLow = measure(source, 0.0021f, 100);
+    Check("occlusion_meter_excludes_wall", std::abs(source.Get(P_PRE_OCCLUSION_POWER) - clearPower), 1e-10,
+        "wall filtering cannot latch the eligibility gate closed");
+    Check("occlusion_broadband_db", std::abs(10 * std::log10(blockedLow / clear) + 12), 0.1,
+        "low-frequency loss from the wall");
+    const double blockedHigh = measure(source, 0.0021f, 8000);
+    Check("occlusion_high_frequency_loss_db", 10 * std::log10(blockedHigh / blockedLow), -15,
+        "blocked high frequencies are attenuated more than low frequencies");
+
+    source.Set(P_OCCLUSION, 0);
+    Check("occlusion_open_recovery", std::abs(measure(source, 0.0021f, 100) - clear), 1e-10,
+        "unblocked output returns to its original level after interpolation");
+    source.spatial.spatialblend = 0;
+    const double dry = measure(source, 0.0021f, 8000);
+    source.Set(P_OCCLUSION, 1);
+    Check("occlusion_2d_bypass", std::abs(measure(source, 0.0021f, 8000) - dry), 0,
+        "occlusion only processes the spatialized signal");
+
+    Source mono;
+    mono.Set(P_OCCLUSION, 0);
+    const double clearMono = measure(mono, 0.0021f, 8000, 1);
+    mono.Set(P_OCCLUSION, 1);
+    const double blockedMono = measure(mono, 0.0021f, 8000, 1);
+    Check("occlusion_mono_loss_db", 10 * std::log10(blockedMono / clearMono), -27,
+        "mono fallback applies the wall gain and filter");
+}
+
 void RegressionChecks()
 {
     Source source;source.Pan(-1);source.Probe();source.Pan(1);
@@ -791,6 +852,7 @@ int wmain(int argc,wchar_t** argv)
         MotionMeasurements();PartitionChecks();std::cout<<"Motion and partition measurements complete\n";
         AttenuationChecks();DistanceOutputChecks();LevelProbeChecks(createProbe, destroyProbe, readGrid, readPoints);
         AirAbsorptionChecks(createProbe, destroyProbe, readPoints);
+        OcclusionChecks();
         RegressionChecks();FrequencyMeasurements();std::cout<<"Attenuation and DSP regression complete\n";
         checks.flush();
         Benchmark(std::stoi(argv[3]),std::stoi(argv[4]));

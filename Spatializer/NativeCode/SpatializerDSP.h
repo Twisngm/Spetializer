@@ -57,6 +57,61 @@ namespace SpatializerDSP
         int remaining;
     };
 
+    class OcclusionFilter
+    {
+    public:
+        void Reset()
+        {
+            amount.Snap(0.0f);
+            ClearHistory();
+        }
+
+        void Configure(float rate, float target)
+        {
+            if (rate != sampleRate)
+            {
+                Reset();
+                sampleRate = rate;
+                const float cutoff = Clamp(1200.0f, 0.0f, rate * 0.45f);
+                coefficient = static_cast<float>(1.0 - std::exp(-2.0 * Pi * cutoff / rate));
+            }
+            if (amount.Current() <= 0.0f && target > 0.0f)
+                ClearHistory();
+            amount.SetTarget(Clamp(target, 0.0f, 1.0f), MillisecondsToSamples(rate, 30.0f));
+        }
+
+        float NextAmount() { return amount.Next(); }
+
+        float Process(float dry, float mix, int channel = 0)
+        {
+            if (mix <= 0.0f)
+                return dry;
+
+            constexpr float blockedGain = 0.25118864f; // -12 dB
+            float low = dry;
+            if (channel < MaxChannels)
+            {
+                float& previous = history[channel];
+                low = previous + coefficient * (dry - previous);
+                previous = std::fabs(low) < 1.0e-20f ? 0.0f : low;
+            }
+            return dry + mix * (blockedGain * low - dry);
+        }
+
+    private:
+        void ClearHistory()
+        {
+            for (float& sample : history)
+                sample = 0.0f;
+        }
+
+        static constexpr int MaxChannels = 8;
+        float history[MaxChannels]{};
+        float sampleRate = 0.0f;
+        float coefficient = 0.0f;
+        LinearRamp amount;
+    };
+
     struct StereoFrame { float left, right; };
 
     struct Position { float x, y, z; };

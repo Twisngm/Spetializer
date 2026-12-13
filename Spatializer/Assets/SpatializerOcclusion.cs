@@ -27,6 +27,11 @@ public sealed class SpatializerOcclusion : MonoBehaviour
     private AudioListener listener;
     private double nextSourceRefresh;
 
+    internal bool IsOcclusionActive => isActiveAndEnabled && listener != null && listener.isActiveAndEnabled;
+
+    internal bool IsPathBlocked(Vector3 from, Vector3 to) =>
+        Physics.Linecast(from, to, occluderLayers, QueryTriggerInteraction.Ignore);
+
     private void OnEnable()
     {
         listener = GetComponent<AudioListener>();
@@ -82,10 +87,7 @@ public sealed class SpatializerOcclusion : MonoBehaviour
             }
             else if (now >= state.NextRaycast)
             {
-                Vector3 toSource = source.transform.position - origin;
-                float distance = toSource.magnitude;
-                state.Amount = distance > 0f && Physics.Raycast(origin, toSource / distance, distance,
-                    occluderLayers, QueryTriggerInteraction.Ignore) ? 1f : 0f;
+                state.Amount = IsPathBlocked(origin, source.transform.position) ? 1f : 0f;
                 state.NextRaycast = now + RaycastIntervalSeconds;
             }
 

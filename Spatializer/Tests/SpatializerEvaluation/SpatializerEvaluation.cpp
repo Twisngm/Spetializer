@@ -30,6 +30,7 @@ using CreateLevelProbe = int (__cdecl*)();
 using DestroyLevelProbe = void (__cdecl*)(int);
 using ReadLevelGrid = int (__cdecl*)(int, std::uint32_t*, int, float, float*, float*, int);
 using ReadLevelPoints = int (__cdecl*)(int, std::uint32_t*, const float*, float*, int);
+using ReadOccludedLevelPoints = int (__cdecl*)(int, std::uint32_t*, const float*, const std::uint8_t*, float*, int);
 UnityAudioEffectDefinition* definition = nullptr;
 Snapshot snapshot = nullptr;
 fs::path outputDirectory;
@@ -717,6 +718,61 @@ void OcclusionChecks()
         "mono fallback applies the wall gain and filter");
 }
 
+void OcclusionProbeChecks(CreateLevelProbe createProbe, DestroyLevelProbe destroyProbe,
+    ReadOccludedLevelPoints readOccludedPoints)
+{
+    using namespace Spatializer;
+    static constexpr int frames = 480;
+    constexpr float positions[] = { 0, 0, 0, 0, 0, 0 };
+    constexpr std::uint8_t blocked[] = { 0, 1 };
+    const int token = createProbe();
+    Require(token > 0, "occlusion probe registration failed");
+
+    auto compare = [&](int frequency, bool airEnabled, float blend, const std::string& name)
+    {
+        Source clear, captured;
+        for (Source* source : { &clear, &captured })
+        {
+            source->Position(0, 0, 30);
+            source->Set(P_FREE_FIELD_ATTENUATION, 1);
+            source->Set(P_AIR_ABSORPTION, airEnabled);
+            source->spatial.spatialblend = blend;
+        }
+        captured.Set(P_OCCLUSION, 1);
+        captured.Set(P_PROBE_TOKEN, static_cast<float>(token));
+
+        std::array<float, 2 * frames> input{}, openOutput{}, blockedOutput{};
+        for (int n = 0; n < frames; ++n)
+            input[2 * n] = input[2 * n + 1] = static_cast<float>(0.25 * std::sin(2 * Pi * frequency * n / 48000));
+        for (int block = 0; block < 8; ++block)
+        {
+            clear.Process(input.data(), openOutput.data(), frames);
+            captured.Process(input.data(), blockedOutput.data(), frames);
+        }
+
+        std::uint32_t revision = 0;
+        float powers[2]{};
+        Require(readOccludedPoints(token, &revision, positions, blocked, powers, 2) == 1, "occlusion probe block missing");
+        auto powerErrorDb = [](float probePower, const std::array<float, 2 * frames>& output)
+        {
+            double sum = 0;
+            for (double sample : output)
+                sum += sample * sample;
+            return std::abs(10 * std::log10(probePower / (sum / output.size())));
+        };
+        Check("probe_clear_matches_dsp_" + name, powerErrorDb(powers[0], openOutput), 0.001,
+            "an open probe remains clear while the actual listener is blocked");
+        Check("probe_blocked_matches_dsp_" + name, powerErrorDb(powers[1], blockedOutput), 0.001,
+            "a blocked probe measures the same filtered output as the listener in steady state");
+    };
+    compare(100, false, 1, "low");
+    compare(8000, false, 1, "high");
+    compare(8000, true, 1, "air_and_wall");
+    compare(8000, true, 0.5f, "partial_blend");
+    compare(8000, true, 0, "2d");
+    destroyProbe(token);
+}
+
 void RegressionChecks()
 {
     Source source;source.Pan(-1);source.Probe();source.Pan(1);
@@ -841,7 +897,10 @@ int wmain(int argc,wchar_t** argv)
         auto destroyProbe = reinterpret_cast<DestroyLevelProbe>(GetProcAddress(library, "Spatializer_DestroyLevelProbe"));
         auto readGrid = reinterpret_cast<ReadLevelGrid>(GetProcAddress(library, "Spatializer_ReadLevelProbeGrid"));
         auto readPoints = reinterpret_cast<ReadLevelPoints>(GetProcAddress(library, "Spatializer_ReadLevelProbePoints"));
-        Require(getDefinitions && snapshot && createProbe && destroyProbe && readGrid && readPoints, "required DLL exports missing");
+        auto readOccludedPoints = reinterpret_cast<ReadOccludedLevelPoints>(
+            GetProcAddress(library, "Spatializer_ReadLevelProbePointsWithOcclusion"));
+        Require(getDefinitions && snapshot && createProbe && destroyProbe && readGrid && readPoints && readOccludedPoints,
+            "required DLL exports missing");
         UnityAudioEffectDefinition** definitions=nullptr;const int count=getDefinitions(&definitions);
         for(int i=0;i<count;++i) if(std::strcmp(definitions[i]->name,"Demo Spatializer")==0) definition=definitions[i];
         Require(definition!=nullptr,"Demo Spatializer not found");
@@ -853,6 +912,7 @@ int wmain(int argc,wchar_t** argv)
         AttenuationChecks();DistanceOutputChecks();LevelProbeChecks(createProbe, destroyProbe, readGrid, readPoints);
         AirAbsorptionChecks(createProbe, destroyProbe, readPoints);
         OcclusionChecks();
+        OcclusionProbeChecks(createProbe, destroyProbe, readOccludedPoints);
         RegressionChecks();FrequencyMeasurements();std::cout<<"Attenuation and DSP regression complete\n";
         checks.flush();
         Benchmark(std::stoi(argv[3]),std::stoi(argv[4]));

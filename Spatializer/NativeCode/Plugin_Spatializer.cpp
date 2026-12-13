@@ -90,8 +90,7 @@ namespace Spatializer
             block.airAbsorption = slot->block.airAbsorption;
             block.atmosphere = slot->block.atmosphere;
             block.sampleRate = slot->block.sampleRate;
-            if (block.airAbsorption)
-                block.history = slot->block.history;
+            block.history = slot->block.history;
             memcpy(block.worldToListener, slot->block.worldToListener, sizeof(block.worldToListener));
             memcpy(block.samples, slot->block.samples, block.frames * sizeof(ProbeFrame));
         }
@@ -269,9 +268,9 @@ namespace Spatializer
         return distance > ReferenceDistanceMeters ? distance - ReferenceDistanceMeters : 0.0;
     }
 
-    // All probes receive the same source block. Cache the air-filtered mono signal at
-    // one-meter distance intervals and interpolate it before distance gain and panning.
-    class ProbeAirCache
+    // Receivers share the source block. Cache the filtered direct signal at one-meter
+    // air-path intervals for each wall state, before distance gain and panning.
+    class ProbePathCache
     {
     public:
         struct Signal
@@ -281,30 +280,46 @@ namespace Spatializer
             float fraction;
         };
 
-        explicit ProbeAirCache(const ProbeBlock& sourceBlock) : block(sourceBlock)
+        struct Filter
+        {
+            SpatializerDSP::AirAbsorptionFilter air;
+            SpatializerDSP::OcclusionFilter wall;
+            float wallMix = 0.0f;
+
+            float Process(float input)
+            {
+                return wall.Process(air.Process(input), wallMix);
+            }
+        };
+
+        explicit ProbePathCache(const ProbeBlock& sourceBlock, bool hasOccludedPoints = false)
+            : block(sourceBlock), openPaths(block.airAbsorption ? block.frames : 0),
+              blockedPaths(hasOccludedPoints ? block.frames : 0)
         {
             if (block.airAbsorption)
-            {
                 response.Configure(block.sampleRate, block.atmosphere);
-                samples.reset(new (std::nothrow) float[kSlots * block.frames]);
-                for (int& key : keys)
-                    key = -1;
-            }
         }
 
-        Signal At(double path)
+        Signal At(double path, bool occluded)
         {
-            if (!samples || path <= 0.0 || path >= (std::numeric_limits<int>::max)())
+            DistanceCache& cache = occluded ? blockedPaths : openPaths;
+            if (!cache.samples || (!occluded && path <= 0.0) || path >= (std::numeric_limits<int>::max)())
                 return {};
             const int wholeMeters = static_cast<int>(path);
             const float fraction = static_cast<float>(path - wholeMeters);
-            return { AtWholeMeter(wholeMeters),
-                fraction > 0.0f ? AtWholeMeter(wholeMeters + 1) : nullptr, fraction };
+            return { AtWholeMeter(cache, wholeMeters, occluded),
+                fraction > 0.0f ? AtWholeMeter(cache, wholeMeters + 1, occluded) : nullptr, fraction };
         }
 
-        void Prepare(SpatializerDSP::AirAbsorptionFilter& filter, double path) const
+        void Prepare(Filter& filter, double path, bool occluded) const
         {
-            filter.Configure(path, response, 0.0f);
+            if (path > 0.0)
+                filter.air.Configure(path, response, 0.0f);
+            if (occluded)
+            {
+                filter.wall.Configure(block.sampleRate, 0.0f);
+                filter.wallMix = 1.0f;
+            }
             const ProbeHistory& history = block.history;
             unsigned int index = (history.next + kProbeHistoryFrames - history.frames) % kProbeHistoryFrames;
             for (unsigned int n = 0; n < history.frames; ++n)
@@ -315,30 +330,44 @@ namespace Spatializer
         }
 
     private:
-        const float* AtWholeMeter(int path)
+        static constexpr int kSlots = 128;
+
+        struct DistanceCache
+        {
+            explicit DistanceCache(unsigned int frames)
+                : samples(frames > 0 ? new (std::nothrow) float[kSlots * frames] : nullptr)
+            {
+                for (int& key : keys)
+                    key = -1;
+            }
+
+            std::unique_ptr<float[]> samples;
+            int keys[kSlots];
+        };
+
+        const float* AtWholeMeter(DistanceCache& cache, int path, bool occluded) const
         {
             const int slot = path % kSlots;
-            float* output = samples.get() + slot * block.frames;
-            if (keys[slot] != path)
+            float* output = cache.samples.get() + slot * block.frames;
+            if (cache.keys[slot] != path)
             {
-                SpatializerDSP::AirAbsorptionFilter filter;
-                if (path > 0)
-                    Prepare(filter, path);
+                Filter filter;
+                if (path > 0 || occluded)
+                    Prepare(filter, path, occluded);
                 for (unsigned int n = 0; n < block.frames; ++n)
                     output[n] = filter.Process(MonoForPanning(block.samples[n].input));
-                keys[slot] = path;
+                cache.keys[slot] = path;
             }
             return output;
         }
 
-        static constexpr int kSlots = 128;
         const ProbeBlock& block;
         SpatializerDSP::AirAbsorptionResponse response;
-        std::unique_ptr<float[]> samples;
-        int keys[kSlots];
+        DistanceCache openPaths, blockedPaths;
     };
 
-    static float MeasureProbePower(const ProbeBlock& block, ProbeAirCache& airCache, float offsetX, float offsetY, float offsetZ)
+    static float MeasureProbePower(const ProbeBlock& block, ProbePathCache& pathCache,
+        float offsetX, float offsetY, float offsetZ, bool occluded = false)
     {
         // A virtual receiver faces the same direction as the active listener.
         const float* m = block.worldToListener;
@@ -350,18 +379,18 @@ namespace Spatializer
         const double distance = std::sqrt(xd * xd + yd * yd + zd * zd);
         const float distanceGain = FreeFieldDistanceGain(distance);
         const double path = block.airAbsorption ? AirPathMeters(distance) : 0.0;
-        const auto air = airCache.At(path);
-        SpatializerDSP::AirAbsorptionFilter fallback;
-        if (path > 0.0 && air.nearer == nullptr)
-            airCache.Prepare(fallback, path);
+        const auto filtered = pathCache.At(path, occluded);
+        ProbePathCache::Filter fallback;
+        if (filtered.nearer == nullptr && (path > 0.0 || occluded))
+            pathCache.Prepare(fallback, path, occluded);
 
         double sum = 0.0;
         for (unsigned int n = 0; n < block.frames; ++n)
         {
             const ProbeFrame& frame = block.samples[n];
-            float mono = air.nearer ? air.nearer[n] : fallback.Process(MonoForPanning(frame.input));
-            if (air.farther)
-                mono += (air.farther[n] - mono) * air.fraction;
+            float mono = filtered.nearer ? filtered.nearer[n] : fallback.Process(MonoForPanning(frame.input));
+            if (filtered.farther)
+                mono += (filtered.farther[n] - mono) * filtered.fraction;
             const SpatializerDSP::StereoFrame output =
                 RenderStereoFrame(frame.input, mono, pan, frame.blend, frame.gain, distanceGain);
             const double left = output.left, right = output.right;
@@ -544,7 +573,7 @@ namespace Spatializer
         const int probeToken = appliesDistanceGain && freeField ? static_cast<int>(parameters[P_PROBE_TOKEN]) : 0;
         if (probeToken != 0)
             capture = TryLockProbe(probeToken);
-        const bool keepProbeHistory = probeToken != 0 && airEnabled;
+        const bool keepProbeHistory = probeToken != 0;
         if (!keepProbeHistory || data->probeHistoryRate != sampleRate)
             data->probeHistory.frames = 0;
         data->probeHistoryRate = sampleRate;
@@ -579,7 +608,7 @@ namespace Spatializer
             outbuffer[n * 2 + 1] = output.right;
             if (capture != nullptr && n >= firstCapturedFrame)
             {
-                if (airEnabled && n == firstCapturedFrame)
+                if (n == firstCapturedFrame)
                     capture->block.history = data->probeHistory;
                 capture->block.samples[n - firstCapturedFrame] = { processed, controls.blend, controls.gain };
             }
@@ -683,13 +712,13 @@ extern "C" UNITY_AUDIODSP_EXPORT_API int Spatializer_ReadLevelProbeGrid(int toke
     if (!CopyProbeBlock(token, *revision, block))
         return 0;
 
-    ProbeAirCache airCache(block);
+    ProbePathCache pathCache(block);
     const float step = 2.0f * radius / (side - 1);
     int index = 0;
     for (int z = 0; z < side; ++z)
         for (int y = 0; y < side; ++y)
             for (int x = 0; x < side; ++x)
-                powers[index++] = MeasureProbePower(block, airCache, x * step - radius, y * step - radius, z * step - radius);
+                powers[index++] = MeasureProbePower(block, pathCache, x * step - radius, y * step - radius, z * step - radius);
     sourceXYZ[0] = block.source.x;
     sourceXYZ[1] = block.source.y;
     sourceXYZ[2] = block.source.z;
@@ -697,9 +726,8 @@ extern "C" UNITY_AUDIODSP_EXPORT_API int Spatializer_ReadLevelProbeGrid(int toke
     return 1;
 }
 
-// Positions are tightly packed world-space XYZ triples. The caller picks the sampled region.
-extern "C" UNITY_AUDIODSP_EXPORT_API int Spatializer_ReadLevelProbePoints(int token, std::uint32_t* revision,
-    const float* positions, float* powers, int count)
+static int ReadLevelProbePoints(int token, std::uint32_t* revision,
+    const float* positions, const std::uint8_t* blocked, float* powers, int count)
 {
     using namespace Spatializer;
     if (revision == nullptr || positions == nullptr || powers == nullptr || count < 1 || count > kMaxProbePoints)
@@ -709,13 +737,27 @@ extern "C" UNITY_AUDIODSP_EXPORT_API int Spatializer_ReadLevelProbePoints(int to
     if (!CopyProbeBlock(token, *revision, block))
         return 0;
 
-    ProbeAirCache airCache(block);
+    ProbePathCache pathCache(block, blocked != nullptr);
     for (int i = 0; i < count; ++i)
     {
         const float* point = positions + i * 3;
-        powers[i] = MeasureProbePower(block, airCache, point[0] - block.source.x,
-            point[1] - block.source.y, point[2] - block.source.z);
+        powers[i] = MeasureProbePower(block, pathCache, point[0] - block.source.x,
+            point[1] - block.source.y, point[2] - block.source.z, blocked != nullptr && blocked[i] != 0);
     }
     *revision = block.revision;
     return 1;
+}
+
+// Positions are tightly packed world-space XYZ triples. The caller picks the sampled region.
+extern "C" UNITY_AUDIODSP_EXPORT_API int Spatializer_ReadLevelProbePoints(int token, std::uint32_t* revision,
+    const float* positions, float* powers, int count)
+{
+    return ReadLevelProbePoints(token, revision, positions, nullptr, powers, count);
+}
+
+// Each point has a wall flag (0 = clear, 1 = transmitted). A null mask treats all points as clear.
+extern "C" UNITY_AUDIODSP_EXPORT_API int Spatializer_ReadLevelProbePointsWithOcclusion(int token, std::uint32_t* revision,
+    const float* positions, const std::uint8_t* blocked, float* powers, int count)
+{
+    return ReadLevelProbePoints(token, revision, positions, blocked, powers, count);
 }

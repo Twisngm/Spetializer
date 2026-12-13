@@ -16,7 +16,7 @@ Shader "Spatializer/Acoustic Surface"
             #include "UnityCG.cginc"
 
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
-            sampler3D_float _ViewPower;
+            sampler3D_float _ViewLevelDb;
             float3 _ViewGridSize;
             float4x4 _SampledViewProjection;
             float4 _SampledEyeRow;
@@ -39,20 +39,20 @@ Shader "Spatializer/Acoustic Surface"
                 return result;
             }
 
-            float SamplePower(float4 world)
+            float SampleLevelDb(float4 world)
             {
                 float eyeDepth = -dot(_SampledEyeRow, world);
                 if (eyeDepth < _SampledDepths.x || eyeDepth > _SampledDepths.y)
-                    return 0.0;
+                    return _LevelRange.x;
 
                 float4 clip = mul(_SampledViewProjection, world);
                 float2 viewport = clip.xy / clip.w * 0.5 + 0.5;
                 if (any(viewport < 0.0) || any(viewport > 1.0))
-                    return 0.0;
+                    return _LevelRange.x;
 
                 float3 grid = float3(viewport, (eyeDepth - _SampledDepths.x) * _SampledDepths.z);
                 float3 uv = (grid * (_ViewGridSize - 1.0) + 0.5) / _ViewGridSize;
-                return tex3Dlod(_ViewPower, float4(uv, 0.0)).r;
+                return tex3Dlod(_ViewLevelDb, float4(uv, 0.0)).r;
             }
 
             float3 LevelColor(float level)
@@ -77,8 +77,7 @@ Shader "Spatializer/Acoustic Surface"
                 // Camera.projectionMatrix uses the [-1, 1] clip range on every graphics API.
                 float3 clip = float3(input.viewport, depth) * 2.0 - 1.0;
                 float4 world = mul(_ClipToWorld, float4(clip, 1.0));
-                float power = SamplePower(world / world.w);
-                float db = 10.0 * log10(max(1e-12, power));
+                float db = SampleLevelDb(world / world.w);
                 float level = saturate((db - _LevelRange.x) * _LevelRange.y);
                 return float4(LevelColor(level), smoothstep(0.0, 1.0, level) * _LevelRange.z);
             }

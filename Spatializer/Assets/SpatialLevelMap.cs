@@ -16,7 +16,7 @@ public sealed class SpatialLevelMap : MonoBehaviour
     private const int ViewHeight = 9;
     private const int ViewSlices = 11;
     private const int ViewCells = ViewWidth * ViewHeight * ViewSlices;
-    private static readonly int ViewPower = Shader.PropertyToID("_ViewPower");
+    private static readonly int ViewLevelDb = Shader.PropertyToID("_ViewLevelDb");
     private static readonly int ViewGridSize = Shader.PropertyToID("_ViewGridSize");
     private static readonly int SampledViewProjection = Shader.PropertyToID("_SampledViewProjection");
     private static readonly int SampledEyeRow = Shader.PropertyToID("_SampledEyeRow");
@@ -26,6 +26,7 @@ public sealed class SpatialLevelMap : MonoBehaviour
 
     [SerializeField] private Camera observationCamera;
     [SerializeField] private Shader surfaceShader;
+    [SerializeField] private SpatializerOcclusion occlusion;
     [SerializeField, Min(1f)] private float viewProbeDepth = 30f;
     [SerializeField, Range(0f, 1f)] private float surfaceOpacity = 0.55f;
     [SerializeField, Range(-90f, -20f)] private float quietLevelDb = -48f;
@@ -37,10 +38,11 @@ public sealed class SpatialLevelMap : MonoBehaviour
     [SerializeField] private bool spaceTogglesSource;
 
     private readonly float[] positions = new float[ViewCells * 3];
+    private readonly byte[] blockedPoints = new byte[ViewCells];
     private readonly float[] probePowers = new float[ViewCells];
     private readonly float[] targetLevelsDb = new float[ViewCells];
     private readonly float[] displayedLevelsDb = new float[ViewCells];
-    private readonly float[] displayedPowers = new float[ViewCells];
+    private readonly float[] reprojectedLevelsDb = new float[ViewCells];
     private AudioSource audioSource;
     private Camera renderCamera;
     private Material surfaceMaterial;
@@ -67,6 +69,10 @@ public sealed class SpatialLevelMap : MonoBehaviour
     private static extern int Spatializer_ReadLevelProbePoints(int token, ref uint revision,
         [In] float[] positions, [Out] float[] powers, int count);
 
+    [DllImport("AudioPluginDemo", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int Spatializer_ReadLevelProbePointsWithOcclusion(int token, ref uint revision,
+        [In] float[] positions, [In] byte[] blocked, [Out] float[] powers, int count);
+
     private void OnEnable()
     {
         audioSource = GetComponent<AudioSource>();
@@ -88,9 +94,11 @@ public sealed class SpatialLevelMap : MonoBehaviour
         if (probeToken == 0)
             return;
 
+        if (occlusion == null)
+            occlusion = FindAnyObjectByType<SpatializerOcclusion>();
         viewTexture = new Texture3D(ViewWidth, ViewHeight, ViewSlices, TextureFormat.RFloat, false)
         {
-            name = "Acoustic probe powers",
+            name = "Acoustic probe levels (dB)",
             filterMode = FilterMode.Bilinear,
             wrapMode = TextureWrapMode.Clamp
         };
@@ -173,7 +181,7 @@ public sealed class SpatialLevelMap : MonoBehaviour
 
         float levelSpan = Mathf.Max(1f, loudLevelDb - quietLevelDb);
         surfaceProperties.SetVector(LevelRange, new Vector4(quietLevelDb, 1f / levelSpan, surfaceOpacity, 0f));
-        surfaceProperties.SetTexture(ViewPower, viewTexture);
+        surfaceProperties.SetTexture(ViewLevelDb, viewTexture);
         surfaceProperties.SetVector(ViewGridSize, new Vector3(ViewWidth, ViewHeight, ViewSlices));
         surfaceProperties.SetMatrix(SampledViewProjection, measuredViewProjection);
         surfaceProperties.SetVector(SampledEyeRow, measuredEyeRow);
@@ -201,6 +209,8 @@ public sealed class SpatialLevelMap : MonoBehaviour
         Vector3 nearUp = renderCamera.ViewportToWorldPoint(new Vector3(0f, 1f, near)) - nearCorner;
         Vector3 farUp = renderCamera.ViewportToWorldPoint(new Vector3(0f, 1f, far)) - farCorner;
 
+        bool tracePaths = occlusion != null && occlusion.IsOcclusionActive;
+        Vector3 sourcePosition = audioSource.transform.position;
         int offset = 0;
         for (int z = 0; z < ViewSlices; z++)
         {
@@ -212,13 +222,18 @@ public sealed class SpatialLevelMap : MonoBehaviour
                 for (int x = 0; x < ViewWidth; x++)
                 {
                     Vector3 point = corner + x * stepX + y * stepY;
+                    if (tracePaths)
+                        blockedPoints[offset / 3] = occlusion.IsPathBlocked(sourcePosition, point) ? (byte)1 : (byte)0;
                     positions[offset++] = point.x;
                     positions[offset++] = point.y;
                     positions[offset++] = point.z;
                 }
         }
 
-        if (Spatializer_ReadLevelProbePoints(probeToken, ref revision, positions, probePowers, ViewCells) != 1)
+        int result = tracePaths
+            ? Spatializer_ReadLevelProbePointsWithOcclusion(probeToken, ref revision, positions, blockedPoints, probePowers, ViewCells)
+            : Spatializer_ReadLevelProbePoints(probeToken, ref revision, positions, probePowers, ViewCells);
+        if (result != 1)
             return false;
 
         Matrix4x4 view = renderCamera.worldToCameraMatrix;
@@ -242,25 +257,24 @@ public sealed class SpatialLevelMap : MonoBehaviour
     {
         float attack = levelAttackSeconds > 0f ? 1f - Mathf.Exp(-deltaTime / levelAttackSeconds) : 1f;
         float release = levelReleaseSeconds > 0f ? 1f - Mathf.Exp(-deltaTime / levelReleaseSeconds) : 1f;
-        float maxDisplayDb = Mathf.Max(quietLevelDb + 1f, loudLevelDb);
         bool visible = false;
 
         for (int i = 0; i < ViewCells; i++)
         {
-            float previous = Mathf.Clamp(displayedLevelsDb[i], quietLevelDb, maxDisplayDb);
-            float target = captureIsFresh ? Mathf.Clamp(targetLevelsDb[i], quietLevelDb, maxDisplayDb) : quietLevelDb;
+            // Keep measured levels on both sides of the display range for interpolation in the shader.
+            float previous = displayedLevelsDb[i];
+            float target = captureIsFresh ? targetLevelsDb[i] : Mathf.Min(previous, quietLevelDb);
             float level = Mathf.Lerp(previous, target, target > previous ? attack : release);
             if (target == quietLevelDb && level - quietLevelDb < 0.01f)
                 level = quietLevelDb;
 
             displayedLevelsDb[i] = level;
-            displayedPowers[i] = Mathf.Pow(10f, level * 0.1f);
             visible |= level > quietLevelDb;
         }
 
         if (visible)
         {
-            viewTexture.SetPixelData(displayedPowers, 0);
+            viewTexture.SetPixelData(displayedLevelsDb, 0);
             viewTexture.Apply(false);
         }
         return visible;
@@ -273,9 +287,9 @@ public sealed class SpatialLevelMap : MonoBehaviour
         {
             int offset = i * 3;
             var world = new Vector4(positions[offset], positions[offset + 1], positions[offset + 2], 1f);
-            displayedPowers[i] = SampleDisplayedLevel(world);
+            reprojectedLevelsDb[i] = SampleDisplayedLevel(world);
         }
-        Array.Copy(displayedPowers, displayedLevelsDb, ViewCells);
+        Array.Copy(reprojectedLevelsDb, displayedLevelsDb, ViewCells);
     }
 
     private float SampleDisplayedLevel(Vector4 world)

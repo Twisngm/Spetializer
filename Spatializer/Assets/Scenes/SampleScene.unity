@@ -1133,6 +1133,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   observationCamera: {fileID: 1258260713}
   surfaceShader: {fileID: 4800000, guid: f879a19930b942ec8e0110189af093ce, type: 3}
+  occlusion: {fileID: 963194232}
   viewProbeDepth: 30
   surfaceOpacity: 0.55
   quietLevelDb: -48

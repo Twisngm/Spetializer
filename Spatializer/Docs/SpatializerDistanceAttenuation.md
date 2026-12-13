@@ -32,7 +32,7 @@ Spatial Blend가 1이면 거리 Gain을 그대로 적용한다. 중간 Blend에�
 
 ## 공기 흡수
 
-스테레오 프로젝트에서 `Spatializer Distance Attenuation`의 `Air Absorption`을 켜고 `Air Pressure`에 수음 환경의 **현지 절대 기압**을 kPa로 입력한다. 기본값은 101.325kPa, 입력 범위는 20–120kPa다. 기본 상태에서는 공기 흡수가 꺼져 있다. 네이티브 파라미터 23은 활성화, 24는 기압, 25는 온도, 26은 상대습도다.
+스테레오 프로젝트에서 `Spatializer Distance Attenuation`의 `Air Absorption`을 켜고 `Air Pressure (%)`를 조정한다. 기본값인 **100%**는 표준 대기압 **101.325kPa**에 해당한다. 입력 범위는 약 19.74–118.43%이며, 씬 저장과 네이티브 DSP에는 기존의 현지 절대 기압 20–120kPa를 사용한다. 기본 상태에서는 공기 흡수가 꺼져 있다. 네이티브 파라미터 23은 활성화, 24는 기압, 25는 온도, 26은 상대습도다.
 
 공기 흡수 계수 `α(f)`는 ISO 9613-1 식으로 주파수와 대기 조건에서 dB/m 단위로 계산한다. 1m 기준 레벨에 맞춰 `L = max(0, 거리 − 1m)`로 두면 공기 흡수 손실은 `α(f) × L`dB, 진폭 Gain은 `10^(−α(f) × L / 20)`이다. 기압은 고전적 흡수항과 산소·질소 이완항에 함께 반영한다. [ISO 9613-1](https://www.iso.org/standard/17426.html) · [ECMA-108 Annex A 공개 계산식](https://www.ecma-international.org/wp-content/uploads/ECMA-108_5th_edition_december_2010.pdf#page=21)
 

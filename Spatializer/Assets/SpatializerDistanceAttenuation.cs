@@ -6,14 +6,15 @@ using UnityEngine;
 public sealed class SpatializerDistanceAttenuation : MonoBehaviour
 {
     // Parameter indices, ranges and defaults match SpatializerParameters.h.
+    public const float ReferencePressureKPa = 101.325f;
+    public const float MinimumPressureKPa = 20f;
+    public const float MaximumPressureKPa = 120f;
+
     private const int FreeFieldAttenuationIndex = 21;
     private const int AirAbsorptionIndex = 23;
     private const int AirPressureIndex = 24;
     private const int AirTemperatureIndex = 25;
     private const int AirHumidityIndex = 26;
-    private const float ReferencePressureKPa = 101.325f;
-    private const float MinimumPressureKPa = 20f;
-    private const float MaximumPressureKPa = 120f;
     private const float ReferenceTemperatureCelsius = 20f;
     private const float ReferenceHumidityPercent = 50f;
 

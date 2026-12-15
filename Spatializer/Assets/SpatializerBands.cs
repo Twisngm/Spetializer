@@ -1,40 +1,17 @@
-using System;
 using UnityEngine;
+using static SpatializerSource;
 
+[AddComponentMenu("")]
 [DisallowMultipleComponent]
 [RequireComponent(typeof(AudioSource))]
 public sealed class SpatializerBands : MonoBehaviour
 {
-    public const float DefaultGain = 1f;
-    public const float DefaultSaturationDrive = 1f;
-    public const float DefaultSaturationWet = 0f;
-    public const float DefaultLowCrossover = 250f;
-    public const float DefaultMidCrossover = 2000f;
-    public const float DefaultHighCrossover = 6000f;
-
-    // 보조용 sealed class
-    // SpatializerGain이 전체 출력 Gain으로 3번을 사용하니 변경 금지
-    private const int EnableIndex = 4;
-    private const int LowCrossoverIndex = 5;
-    private const int BandGainIndex = 8;
-    private const int BandDriveIndex = 12;
-    private const int BandWetIndex = 16;
-    private const int MotionSmoothingIndex = 20;
-
-    [Serializable]
-    private sealed class BandSettings
-    {
-        [Range(0f, 4f)] public float gain = DefaultGain;
-        [Range(1f, 8f)] public float saturationDrive = DefaultSaturationDrive;
-        [Range(0f, 1f)] public float saturationWet = DefaultSaturationWet;
-
-        public void Validate()
-        {
-            gain = FiniteClamp(gain, 0f, 4f, DefaultGain);
-            saturationDrive = FiniteClamp(saturationDrive, 1f, 8f, DefaultSaturationDrive);
-            saturationWet = FiniteClamp(saturationWet, 0f, 1f, DefaultSaturationWet);
-        }
-    }
+    public const float DefaultGain = DefaultBandGain;
+    public const float DefaultSaturationDrive = SpatializerSource.DefaultSaturationDrive;
+    public const float DefaultSaturationWet = SpatializerSource.DefaultSaturationWet;
+    public const float DefaultLowCrossover = SpatializerSource.DefaultLowCrossover;
+    public const float DefaultMidCrossover = SpatializerSource.DefaultMidCrossover;
+    public const float DefaultHighCrossover = SpatializerSource.DefaultHighCrossover;
 
     [SerializeField] private bool enableFourBandProcessing = false;
 
@@ -51,25 +28,19 @@ public sealed class SpatializerBands : MonoBehaviour
 
     [Header("Movement")]
     [Tooltip("Pan, spatial blend and output gain interpolation time. Set to 0 for immediate changes.")]
-    [SerializeField, Range(0f, 100f)] private float motionSmoothingMs = 5f;
+    [SerializeField, Range(0f, 100f)] private float motionSmoothingMs = DefaultMotionSmoothingMs;
 
     private AudioSource audioSource;
 
-    // Match the sample-rate-dependent limits in SpatializerDSP::SanitizeCrossovers.
-    internal Vector3 GetEffectiveCrossovers(int sampleRate)
-    {
-        float maximum = Mathf.Clamp(sampleRate * 0.45f, 80f, 20000f);
-        float lowHz = Mathf.Clamp(lowCrossover, 20f, maximum - 2f);
-        float midHz = Mathf.Clamp(midCrossover, lowHz + 1f, maximum - 1f);
-        float highHz = Mathf.Clamp(highCrossover, midHz + 1f, maximum);
-        return new Vector3(lowHz, midHz, highHz);
-    }
+    internal Vector3 GetEffectiveCrossovers(int sampleRate) =>
+        SpatializerSource.GetEffectiveCrossovers(sampleRate, lowCrossover, midCrossover, highCrossover);
 
     private void OnEnable()
     {
         ValidateSettings();
         audioSource = GetComponent<AudioSource>();
-        audioSource.spatialize = true;
+        if (!IsManaging(audioSource))
+            audioSource.spatialize = true;
         ApplySettings();
     }
 
@@ -83,44 +54,30 @@ public sealed class SpatializerBands : MonoBehaviour
 
     private void OnDisable()
     {
-        if (audioSource == null || !audioSource.spatialize) return;
-        audioSource.SetSpatializerFloat(EnableIndex, 0f);
-        audioSource.SetSpatializerFloat(MotionSmoothingIndex, 5f);
+        if (audioSource == null || !audioSource.spatialize || IsManaging(audioSource)) return;
+        audioSource.SetSpatializerFloat(FourBandEnableIndex, 0f);
+        audioSource.SetSpatializerFloat(MotionSmoothingIndex, DefaultMotionSmoothingMs);
     }
 
     private void ValidateSettings()
     {
-        lowCrossover = FiniteClamp(lowCrossover, 20f, 19998f, DefaultLowCrossover);
-        midCrossover = FiniteClamp(midCrossover, lowCrossover + 1f, 19999f, DefaultMidCrossover);
-        highCrossover = FiniteClamp(highCrossover, midCrossover + 1f, 20000f, DefaultHighCrossover);
-        motionSmoothingMs = FiniteClamp(motionSmoothingMs, 0f, 100f, 5f);
-        if (low == null) low = new BandSettings();
-        if (lowMid == null) lowMid = new BandSettings();
-        if (highMid == null) highMid = new BandSettings();
-        if (high == null) high = new BandSettings();
-        low.Validate(); lowMid.Validate(); highMid.Validate(); high.Validate();
+        ValidateCrossovers(ref lowCrossover, ref midCrossover, ref highCrossover);
+        motionSmoothingMs = FiniteClamp(motionSmoothingMs, 0f, 100f, DefaultMotionSmoothingMs);
+        ValidateBand(ref low);
+        ValidateBand(ref lowMid);
+        ValidateBand(ref highMid);
+        ValidateBand(ref high);
     }
 
     private void ApplySettings()
     {
-        if (audioSource == null || !audioSource.spatialize) return;
-        audioSource.SetSpatializerFloat(LowCrossoverIndex, lowCrossover);
-        audioSource.SetSpatializerFloat(LowCrossoverIndex + 1, midCrossover);
-        audioSource.SetSpatializerFloat(LowCrossoverIndex + 2, highCrossover);
-        ApplyBand(0, low); ApplyBand(1, lowMid); ApplyBand(2, highMid); ApplyBand(3, high);
+        if (audioSource == null || !audioSource.spatialize || IsManaging(audioSource)) return;
+        ApplyCrossovers(audioSource, lowCrossover, midCrossover, highCrossover);
+        ApplyBand(audioSource, 0, low);
+        ApplyBand(audioSource, 1, lowMid);
+        ApplyBand(audioSource, 2, highMid);
+        ApplyBand(audioSource, 3, high);
         audioSource.SetSpatializerFloat(MotionSmoothingIndex, motionSmoothingMs);
-        audioSource.SetSpatializerFloat(EnableIndex, enableFourBandProcessing ? 1f : 0f);
-    }
-
-    private void ApplyBand(int band, BandSettings settings)
-    {
-        audioSource.SetSpatializerFloat(BandGainIndex + band, settings.gain);
-        audioSource.SetSpatializerFloat(BandDriveIndex + band, settings.saturationDrive);
-        audioSource.SetSpatializerFloat(BandWetIndex + band, settings.saturationWet);
-    }
-
-    private static float FiniteClamp(float value, float minimum, float maximum, float fallback)
-    {
-        return Mathf.Clamp(float.IsNaN(value) || float.IsInfinity(value) ? fallback : value, minimum, maximum);
+        audioSource.SetSpatializerFloat(FourBandEnableIndex, enableFourBandProcessing ? 1f : 0f);
     }
 }

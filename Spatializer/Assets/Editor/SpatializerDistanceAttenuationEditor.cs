@@ -5,9 +5,9 @@ using UnityEngine;
 [CanEditMultipleObjects]
 internal sealed class SpatializerDistanceAttenuationEditor : Editor
 {
-    private const float StandardPressure = SpatializerDistanceAttenuation.ReferencePressureKPa;
-    private const float MinimumPressurePercent = SpatializerDistanceAttenuation.MinimumPressureKPa / StandardPressure * 100f;
-    private const float MaximumPressurePercent = SpatializerDistanceAttenuation.MaximumPressureKPa / StandardPressure * 100f;
+    private const float StandardPressure = SpatializerSource.ReferencePressureKPa;
+    private const float MinimumPressurePercent = SpatializerSource.MinimumPressureKPa / StandardPressure * 100f;
+    private const float MaximumPressurePercent = SpatializerSource.MaximumPressureKPa / StandardPressure * 100f;
 
     private static readonly GUIContent PressureLabel = new GUIContent("Air Pressure (%)",
         "Local absolute pressure as a percentage of standard atmospheric pressure. 100% = 101.325 kPa.");
@@ -20,21 +20,27 @@ internal sealed class SpatializerDistanceAttenuationEditor : Editor
     {
         serializedObject.Update();
         DrawPropertiesExcluding(serializedObject, "airPressure", "overrideTemperatureAndHumidity", "airTemperature", "airHumidity");
-        DrawPressure(serializedObject.FindProperty("airPressure"));
+        DrawAirSettings(serializedObject.FindProperty("airPressure"),
+            serializedObject.FindProperty("overrideTemperatureAndHumidity"),
+            serializedObject.FindProperty("airTemperature"), serializedObject.FindProperty("airHumidity"));
+        serializedObject.ApplyModifiedProperties();
+    }
 
-        SerializedProperty overrideClimate = serializedObject.FindProperty("overrideTemperatureAndHumidity");
+    internal static void DrawAirSettings(SerializedProperty pressure, SerializedProperty overrideClimate,
+        SerializedProperty temperature, SerializedProperty humidity)
+    {
+        DrawPressure(pressure);
         using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
         {
             EditorGUILayout.PropertyField(overrideClimate, OverrideLabel);
             using (new EditorGUI.IndentLevelScope())
             using (new EditorGUI.DisabledScope(!overrideClimate.boolValue || overrideClimate.hasMultipleDifferentValues))
             {
-                EditorGUILayout.PropertyField(serializedObject.FindProperty("airTemperature"), TemperatureLabel);
-                EditorGUILayout.PropertyField(serializedObject.FindProperty("airHumidity"), HumidityLabel);
+                EditorGUILayout.PropertyField(temperature, TemperatureLabel);
+                EditorGUILayout.PropertyField(humidity, HumidityLabel);
             }
         }
 
-        serializedObject.ApplyModifiedProperties();
     }
 
     private static void DrawPressure(SerializedProperty pressure)
@@ -48,7 +54,7 @@ internal sealed class SpatializerDistanceAttenuationEditor : Editor
                 MinimumPressurePercent, MaximumPressurePercent);
             if (change.changed)
                 pressure.floatValue = Mathf.Clamp(percent / 100f * StandardPressure,
-                    SpatializerDistanceAttenuation.MinimumPressureKPa, SpatializerDistanceAttenuation.MaximumPressureKPa);
+                    SpatializerSource.MinimumPressureKPa, SpatializerSource.MaximumPressureKPa);
         }
     }
 }

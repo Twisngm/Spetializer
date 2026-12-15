@@ -6,8 +6,8 @@
 
 - `Demo Spatializer` 내부에 4-band DSP 경로를 추가했다.
 - 기본값은 **4-band 비활성화**, 각 대역 Gain 1, Saturation Wet 0이다.
-- `SpatializerBands`를 AudioSource에 추가하고 `Enable Four Band Processing`을 켜면 대역별 설정을 사용할 수 있다.
-- 기존 `SpatializerGain`의 파라미터 인덱스 3과 씬의 출력 Gain 설정은 유지한다.
+- AudioSource에 `Spatializer Source`를 추가하고 `4-Band`의 `Enable Four Band Processing`을 켜면 대역별 설정을 사용할 수 있다.
+- 전체 출력은 `Output Gain`에서 조정한다. 네이티브 파라미터는 인덱스 3이며 새 컴포넌트의 출력 Gain 기본값은 1이다.
 - 위치 변경에 대한 Pan / Spatial Blend / 출력 Gain 보간은 기본 5ms로 적용된다. `Motion Smoothing Ms`를 0으로 설정하면 즉시 변경 동작을 비교할 수 있다.
 - Windows x64 Release DLL을 빌드해 `Assets/Plugins/x86_64/AudioPluginDemo.dll`에 반영했다.
 
@@ -100,7 +100,7 @@ Saturation은 체인 동작을 확인할 수 있는 선택적 예제다. Gain �
 
 ## Unity / native 파라미터 계약
 
-정의 원본은 `NativeCode/SpatializerParameters.h`, Unity 제어 컴포넌트는 `Assets/SpatializerBands.cs`다. 두 파일의 인덱스를 함께 유지하며 기존 인덱스를 재배치하지 않는다.
+정의 원본은 `NativeCode/SpatializerParameters.h`, Unity 제어 컴포넌트는 `Assets/SpatializerSource.cs`다. 두 파일의 인덱스를 함께 유지하며 기존 인덱스를 재배치하지 않는다.
 
 | 인덱스 | 의미 | 기본값 |
 | --- | --- | --- |

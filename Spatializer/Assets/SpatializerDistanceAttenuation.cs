@@ -1,22 +1,14 @@
 using UnityEngine;
+using static SpatializerSource;
 
-[AddComponentMenu("Audio/Spatializer Distance Attenuation")]
+[AddComponentMenu("")]
 [DisallowMultipleComponent]
 [RequireComponent(typeof(AudioSource))]
 public sealed class SpatializerDistanceAttenuation : MonoBehaviour
 {
-    // Parameter indices, ranges and defaults match SpatializerParameters.h.
-    public const float ReferencePressureKPa = 101.325f;
-    public const float MinimumPressureKPa = 20f;
-    public const float MaximumPressureKPa = 120f;
-
-    private const int FreeFieldAttenuationIndex = 21;
-    private const int AirAbsorptionIndex = 23;
-    private const int AirPressureIndex = 24;
-    private const int AirTemperatureIndex = 25;
-    private const int AirHumidityIndex = 26;
-    private const float ReferenceTemperatureCelsius = 20f;
-    private const float ReferenceHumidityPercent = 50f;
+    public const float ReferencePressureKPa = SpatializerSource.ReferencePressureKPa;
+    public const float MinimumPressureKPa = SpatializerSource.MinimumPressureKPa;
+    public const float MaximumPressureKPa = SpatializerSource.MaximumPressureKPa;
 
     [SerializeField] private bool airAbsorption = false;
     [SerializeField, Range(MinimumPressureKPa, MaximumPressureKPa)]
@@ -51,18 +43,11 @@ public sealed class SpatializerDistanceAttenuation : MonoBehaviour
 
     private void ApplySettings(bool enabled)
     {
-        if (audioSource == null || !audioSource.spatialize)
+        if (audioSource == null || !audioSource.spatialize || IsManaging(audioSource))
             return;
 
-        audioSource.SetSpatializerFloat(FreeFieldAttenuationIndex, enabled ? 1f : 0f);
-        if (enabled && airAbsorption)
-        {
-            audioSource.SetSpatializerFloat(AirPressureIndex, airPressure);
-            audioSource.SetSpatializerFloat(AirTemperatureIndex,
-                overrideTemperatureAndHumidity ? airTemperature : ReferenceTemperatureCelsius);
-            audioSource.SetSpatializerFloat(AirHumidityIndex,
-                overrideTemperatureAndHumidity ? airHumidity : ReferenceHumidityPercent);
-        }
-        audioSource.SetSpatializerFloat(AirAbsorptionIndex, enabled && airAbsorption ? 1f : 0f);
+        ApplyPropagation(audioSource, enabled, enabled && airAbsorption, airPressure,
+            overrideTemperatureAndHumidity ? airTemperature : ReferenceTemperatureCelsius,
+            overrideTemperatureAndHumidity ? airHumidity : ReferenceHumidityPercent);
     }
 }

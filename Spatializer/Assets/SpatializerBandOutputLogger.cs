@@ -3,7 +3,7 @@ using Complex = System.Numerics.Complex;
 using UnityEngine;
 
 [DisallowMultipleComponent]
-[RequireComponent(typeof(AudioSource), typeof(SpatializerBands))]
+[RequireComponent(typeof(AudioSource))]
 public sealed class SpatializerBandOutputLogger : MonoBehaviour
 {
     private const int FrameCount = 2048;
@@ -26,14 +26,16 @@ public sealed class SpatializerBandOutputLogger : MonoBehaviour
     private readonly Complex[] spectrum = new Complex[FrameCount];
     private readonly double[] bandPowers = new double[4];
     private AudioSource audioSource;
-    private SpatializerBands bands;
+    private SpatializerSource spatializer;
+    private SpatializerBands legacyBands;
     private volatile Capture capture;
     private float nextLogTime;
 
     private void OnEnable()
     {
         audioSource = GetComponent<AudioSource>();
-        bands = GetComponent<SpatializerBands>();
+        spatializer = GetComponent<SpatializerSource>();
+        legacyBands = GetComponent<SpatializerBands>();
         nextLogTime = 0f;
         if (audioSource.spatializePostEffects)
         {
@@ -46,7 +48,7 @@ public sealed class SpatializerBandOutputLogger : MonoBehaviour
 
     private void Update()
     {
-        if (!audioSource.isPlaying || audioSource.isVirtual)
+        if (!audioSource.spatialize || !audioSource.isPlaying || audioSource.isVirtual)
         {
             capture = null;
             return;
@@ -59,7 +61,7 @@ public sealed class SpatializerBandOutputLogger : MonoBehaviour
 
         if (measurement.state == CaptureState.Ready)
         {
-            LogLevels(measurement, bands.GetEffectiveCrossovers(sampleRate));
+            LogLevels(measurement, GetEffectiveCrossovers(sampleRate));
             measurement.state = CaptureState.Idle;
         }
         else if (measurement.state == CaptureState.Idle && Time.unscaledTime >= nextLogTime)
@@ -68,6 +70,16 @@ public sealed class SpatializerBandOutputLogger : MonoBehaviour
             measurement.frames = 0;
             measurement.state = CaptureState.Collecting;
         }
+    }
+
+    private Vector3 GetEffectiveCrossovers(int sampleRate)
+    {
+        if (spatializer != null && (spatializer.isActiveAndEnabled || legacyBands == null))
+            return spatializer.GetEffectiveCrossovers(sampleRate);
+        if (legacyBands != null)
+            return legacyBands.GetEffectiveCrossovers(sampleRate);
+        return SpatializerSource.GetEffectiveCrossovers(sampleRate, SpatializerSource.DefaultLowCrossover,
+            SpatializerSource.DefaultMidCrossover, SpatializerSource.DefaultHighCrossover);
     }
 
     private void OnAudioFilterRead(float[] data, int channels)

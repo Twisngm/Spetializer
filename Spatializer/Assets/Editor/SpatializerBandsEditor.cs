@@ -3,7 +3,7 @@ using UnityEngine;
 
 [CustomEditor(typeof(SpatializerBands))]
 [CanEditMultipleObjects]
-internal sealed class SpatializerBandsEditor : Editor
+internal class SpatializerBandsEditor : Editor
 {
     private const float MinHz = 20f;
     private const float MaxHz = 20000f;
@@ -15,7 +15,7 @@ internal sealed class SpatializerBandsEditor : Editor
     private static readonly string[] CrossoverPaths = { "lowCrossover", "midCrossover", "highCrossover" };
     private static readonly float[] CrossoverDefaults =
     {
-        SpatializerBands.DefaultLowCrossover, SpatializerBands.DefaultMidCrossover, SpatializerBands.DefaultHighCrossover
+        SpatializerSource.DefaultLowCrossover, SpatializerSource.DefaultMidCrossover, SpatializerSource.DefaultHighCrossover
     };
     private static readonly Color[] BandColors =
     {
@@ -40,15 +40,23 @@ internal sealed class SpatializerBandsEditor : Editor
     private float dragValue;
     private int undoGroup;
 
-    private void OnEnable()
+    protected virtual void OnEnable()
     {
-        enabledBands = serializedObject.FindProperty("enableFourBandProcessing");
+        InitializeBands(null);
         motionSmoothing = serializedObject.FindProperty("motionSmoothingMs");
+    }
+
+    protected void InitializeBands(SerializedProperty group)
+    {
+        SerializedProperty Find(string path) =>
+            group == null ? serializedObject.FindProperty(path) : group.FindPropertyRelative(path);
+
+        enabledBands = Find("enableFourBandProcessing");
         for (int i = 0; i < crossovers.Length; i++)
-            crossovers[i] = serializedObject.FindProperty(CrossoverPaths[i]);
+            crossovers[i] = Find(CrossoverPaths[i]);
         for (int i = 0; i < gains.Length; i++)
         {
-            SerializedProperty band = serializedObject.FindProperty(BandPaths[i]);
+            SerializedProperty band = Find(BandPaths[i]);
             gains[i] = band.FindPropertyRelative("gain");
             drives[i] = band.FindPropertyRelative("saturationDrive");
             wets[i] = band.FindPropertyRelative("saturationWet");
@@ -64,6 +72,13 @@ internal sealed class SpatializerBandsEditor : Editor
         }
 
         serializedObject.Update();
+        DrawBands();
+        EditorGUILayout.PropertyField(motionSmoothing);
+        serializedObject.ApplyModifiedProperties();
+    }
+
+    protected void DrawBands()
+    {
         EditorGUILayout.PropertyField(enabledBands, new GUIContent("Enable Four Band Processing"));
         EditorGUILayout.LabelField(enabledBands.boolValue ? "4-band response" : "4-band response preview (bypassed)",
             EditorStyles.boldLabel);
@@ -95,8 +110,6 @@ internal sealed class SpatializerBandsEditor : Editor
                 }
             }
         }
-        EditorGUILayout.PropertyField(motionSmoothing);
-        serializedObject.ApplyModifiedProperties();
     }
 
     private void DrawBand(int band)
@@ -108,13 +121,13 @@ internal sealed class SpatializerBandsEditor : Editor
             GUI.Label(new Rect(header.x + 9f, header.y, header.width - 9f, header.height),
                 BandNames[band], EditorStyles.miniBoldLabel);
             DrawKnob(gains[band], new GUIContent("Gain (×)"), 0f, 4f,
-                SpatializerBands.DefaultGain, BandColors[band], 34f);
+                SpatializerSource.DefaultBandGain, BandColors[band], 34f);
             using (new EditorGUILayout.HorizontalScope())
             {
                 DrawKnob(drives[band], new GUIContent("Drive", "Saturation Drive"), 1f, 8f,
-                    SpatializerBands.DefaultSaturationDrive, BandColors[band], 23f);
+                    SpatializerSource.DefaultSaturationDrive, BandColors[band], 23f);
                 DrawKnob(wets[band], new GUIContent("Wet", "Saturation Wet mix"), 0f, 1f,
-                    SpatializerBands.DefaultSaturationWet, BandColors[band], 23f);
+                    SpatializerSource.DefaultSaturationWet, BandColors[band], 23f);
             }
         }
     }

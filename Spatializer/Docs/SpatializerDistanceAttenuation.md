@@ -25,14 +25,22 @@ Spatial Blend가 1이면 거리 Gain을 그대로 적용한다. 중간 Blend에�
 ## Unity에서 사용
 
 1. Audio Project Settings에서 Spatializer Plugin을 `Demo Spatializer`로 설정한다.
-2. AudioSource에서 **Spatialize**를 켜고 **Spatializer Distance Attenuation** 컴포넌트를 추가한다. `SampleScene`의 `TestSource`에는 설정이 적용되어 있다.
+2. AudioSource에서 **Spatialize**를 켜고 **Spatializer Source**를 추가한다. **Propagation → Distance Attenuation**에서 **Free Field**를 선택한다. `SampleScene`의 `TestSource`에는 설정이 적용되어 있다.
 3. 같은 방향에서 리스너와 소스 사이를 1m, 2m, 4m로 바꿔 비교한다. 완전한 3D 음원의 감쇠를 비교하려면 Spatial Blend를 1로 둔다.
 
-컴포넌트를 켜면 네이티브 파라미터 21이 활성화된다. 플러그인은 소스와 리스너 사이의 3차원 거리로 Gain을 계산한다. 기준 거리는 1m로 고정되며 AudioSource의 Max Distance를 지나도 `1/r`로 계속 줄어든다. 컴포넌트를 끄면 Unity가 전달한 AudioSource Rolloff와 기존 감쇠 파라미터로 계산한 Gain을 사용한다. 플러그인의 출력 Gain은 소스 레벨을 별도로 조정한다.
+**Free Field**는 네이티브 파라미터 21을 활성화한다. 플러그인은 소스와 리스너 사이의 3차원 거리로 Gain을 계산한다. 기준 거리는 1m로 고정되며 AudioSource의 Max Distance를 지나도 `1/r`로 계속 줄어든다. **Unity Rolloff**는 Unity가 전달한 AudioSource Rolloff와 기존 감쇠 파라미터로 계산한 Gain을 사용한다. **Output Gain**은 소스 레벨을 조정한다.
+
+### 기존 씬과 프리팹 이관
+
+1. 편집 모드에서 기존 `SpatializerGain`, `SpatializerBands`, `SpatializerDistanceAttenuation` 중 하나 이상이 붙은 게임 오브젝트를 선택한다. 프리팹은 Prefab Mode에서 해당 게임 오브젝트를 선택한다.
+2. **Tools → Spatializer → Migrate Selected Sources**를 실행한다. 기존 컴포넌트의 설정을 `Spatializer Source`로 옮긴 뒤 기존 컴포넌트를 제거한다. 여러 오브젝트를 선택할 수 있으며 전체 이관은 한 번의 Undo로 되돌릴 수 있다.
+3. Inspector의 **Output**, **4-Band**, **Propagation**, **Advanced**에서 이관된 값을 확인하고 씬 또는 프리팹을 저장한다.
+
+기존 Gain 컴포넌트가 없거나 꺼져 있으면 이관 시 네이티브 기본 Gain인 2를 사용한다. 꺼진 4-band 또는 거리 감쇠 컴포넌트는 해당 기능이 꺼진 상태로 이관된다. 이미 `Spatializer Source`가 있으면 함께 붙어 있는 기존 컴포넌트의 설정 그룹을 가져온다.
 
 ## 공기 흡수
 
-스테레오 프로젝트에서 `Spatializer Distance Attenuation`의 `Air Absorption`을 켜고 `Air Pressure (%)`를 조정한다. 기본값인 **100%**는 표준 대기압 **101.325kPa**에 해당한다. 입력 범위는 약 19.74–118.43%이며, 씬 저장과 네이티브 DSP에는 기존의 현지 절대 기압 20–120kPa를 사용한다. 기본 상태에서는 공기 흡수가 꺼져 있다. 네이티브 파라미터 23은 활성화, 24는 기압, 25는 온도, 26은 상대습도다.
+스테레오 프로젝트에서 `Spatializer Source`의 **Propagation**에서 **Air Absorption**을 켜고 **Air Pressure (%)**를 조정한다. 공기 흡수는 거리 감쇠 방식과 독립적으로 켤 수 있다. 기본값인 **100%**는 표준 대기압 **101.325kPa**에 해당한다. 입력 범위는 약 19.74–118.43%이며, 씬 저장과 네이티브 DSP에는 기존의 현지 절대 기압 20–120kPa를 사용한다. 기본 상태에서는 공기 흡수가 꺼져 있다. 네이티브 파라미터 23은 활성화, 24는 기압, 25는 온도, 26은 상대습도다.
 
 공기 흡수 계수 `α(f)`는 ISO 9613-1 식으로 주파수와 대기 조건에서 dB/m 단위로 계산한다. 1m 기준 레벨에 맞춰 `L = max(0, 거리 − 1m)`로 두면 공기 흡수 손실은 `α(f) × L`dB, 진폭 Gain은 `10^(−α(f) × L / 20)`이다. 기압은 고전적 흡수항과 산소·질소 이완항에 함께 반영한다. [ISO 9613-1](https://www.iso.org/standard/17426.html) · [ECMA-108 Annex A 공개 계산식](https://www.ecma-international.org/wp-content/uploads/ECMA-108_5th_edition_december_2010.pdf#page=21)
 
@@ -56,4 +64,4 @@ Spatial Blend가 1이면 거리 Gain을 그대로 적용한다. 중간 Blend에�
 
 측정값은 초당 최대 20회 갱신하며, 화면에 표시하는 레벨은 매 프레임 완만하게 변한다. `Level Attack Seconds`(기본 0.18초)는 상승, `Level Release Seconds`(기본 0.45초)는 하강의 반응 속도를 정한다. 값이 클수록 순간 피크나 짧은 음량 저하에 덜 민감하다. 각 값을 0으로 설정하면 해당 방향의 변화가 즉시 반영된다.
 
-다른 음원에 연결할 때는 스테레오 프로젝트에서 `Spatialize`와 `Spatializer Distance Attenuation`을 켠다. `Spatial Level Map`에 표시용 카메라와 `Spatializer/Acoustic Surface` 셰이더를 지정한다. 카메라 측정 깊이, 표면 색상 불투명도와 dBFS 범위는 Inspector에서 조정할 수 있다. Built-in Render Pipeline의 카메라 깊이 텍스처와 네이티브 DLL의 수음점 API를 사용한다.
+다른 음원에 연결할 때는 스테레오 프로젝트에서 `Spatialize`를 켜고 `Spatializer Source`에서 **Free Field**를 선택한다. `Spatial Level Map`에 표시용 카메라와 `Spatializer/Acoustic Surface` 셰이더를 지정한다. 카메라 측정 깊이, 표면 색상 불투명도와 dBFS 범위는 Inspector에서 조정할 수 있다. Built-in Render Pipeline의 카메라 깊이 텍스처와 네이티브 DLL의 수음점 API를 사용한다.

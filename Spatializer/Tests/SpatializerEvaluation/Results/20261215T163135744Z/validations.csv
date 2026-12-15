@@ -1,0 +1,291 @@
+test,status,actual_error_or_failure_count,limit,detail
+parameter_count,PASS,0,0,ABI regression
+parameter_definition_0,PASS,0,0,DLL metadata vs source contract
+parameter_definition_1,PASS,0,0,DLL metadata vs source contract
+parameter_definition_2,PASS,0,0,DLL metadata vs source contract
+parameter_definition_3,PASS,0,0,DLL metadata vs source contract
+parameter_definition_4,PASS,0,0,DLL metadata vs source contract
+parameter_definition_5,PASS,0,0,DLL metadata vs source contract
+parameter_definition_6,PASS,0,0,DLL metadata vs source contract
+parameter_definition_7,PASS,0,0,DLL metadata vs source contract
+parameter_definition_8,PASS,0,0,DLL metadata vs source contract
+parameter_definition_9,PASS,0,0,DLL metadata vs source contract
+parameter_definition_10,PASS,0,0,DLL metadata vs source contract
+parameter_definition_11,PASS,0,0,DLL metadata vs source contract
+parameter_definition_12,PASS,0,0,DLL metadata vs source contract
+parameter_definition_13,PASS,0,0,DLL metadata vs source contract
+parameter_definition_14,PASS,0,0,DLL metadata vs source contract
+parameter_definition_15,PASS,0,0,DLL metadata vs source contract
+parameter_definition_16,PASS,0,0,DLL metadata vs source contract
+parameter_definition_17,PASS,0,0,DLL metadata vs source contract
+parameter_definition_18,PASS,0,0,DLL metadata vs source contract
+parameter_definition_19,PASS,0,0,DLL metadata vs source contract
+parameter_definition_20,PASS,0,0,DLL metadata vs source contract
+parameter_definition_21,PASS,0,0,DLL metadata vs source contract
+parameter_definition_22,PASS,0,0,DLL metadata vs source contract
+parameter_definition_23,PASS,0,0,DLL metadata vs source contract
+parameter_definition_24,PASS,0,0,DLL metadata vs source contract
+parameter_definition_25,PASS,0,0,DLL metadata vs source contract
+parameter_definition_26,PASS,0,0,DLL metadata vs source contract
+parameter_definition_27,PASS,0,0,DLL metadata vs source contract
+parameter_definition_28,PASS,0,0,DLL metadata vs source contract
+reject_nonfinite_parameter,PASS,0,0,rejected setter must preserve previous value
+reject_nonfinite_parameter,PASS,0,0,rejected setter must preserve previous value
+reject_nonfinite_parameter,PASS,0,0,rejected setter must preserve previous value
+reject_negative_parameter_index,PASS,0,0,invalid ABI index
+reject_past_end_parameter_index,PASS,0,0,invalid ABI index
+gain_lower_clamp,PASS,0,0,clamp to zero
+gain_upper_clamp,PASS,0,0,clamp to four
+geometry_position_max,PASS,4.76837158203e-07,1e-05,synthetic translated and rotated listener matrices; Unity-unit error
+geometry_azimuth_max_deg,PASS,2.11773981675e-05,0.001,circular angle difference; coincident positions excluded
+geometry_elevation_max_deg,PASS,7.62939453125e-06,0.001,coincident positions excluded
+panning_max_coefficient_error,PASS,1.87742393804e-07,2e-06,double-precision analytic oracle; includes spatial blend
+static_equal_power_max_error,PASS,1.72769779816e-07,2e-06,only blend=1 and output gain=1; mono coefficient probe
+motion_power_44100_0_step,PASS,0,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_44100_0_step,PASS,0,0,two output channels
+motion_reach_44100_0_step,PASS,0,0,samples from first accepted target; not device latency
+motion_power_44100_0_circle,PASS,1.91205650424e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_44100_0_circle,PASS,0,0,two output channels
+motion_power_44100_5_step,PASS,2.1942523365e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_44100_5_step,PASS,0,0,two output channels
+motion_reach_44100_5_step,PASS,0,0,samples from first accepted target; not device latency
+motion_power_44100_5_circle,PASS,2.86122009641e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_44100_5_circle,PASS,0,0,two output channels
+motion_power_44100_10_step,PASS,2.26589796704e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_44100_10_step,PASS,0,0,two output channels
+motion_reach_44100_10_step,PASS,0,0,samples from first accepted target; not device latency
+motion_power_44100_10_circle,PASS,2.92842641691e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_44100_10_circle,PASS,0,0,two output channels
+motion_power_44100_20_step,PASS,2.40307453936e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_44100_20_step,PASS,0,0,two output channels
+motion_reach_44100_20_step,PASS,0,0,samples from first accepted target; not device latency
+motion_power_44100_20_circle,PASS,2.99630690925e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_44100_20_circle,PASS,0,0,two output channels
+motion_power_48000_0_step,PASS,0,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_48000_0_step,PASS,0,0,two output channels
+motion_reach_48000_0_step,PASS,0,0,samples from first accepted target; not device latency
+motion_power_48000_0_circle,PASS,1.91205650424e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_48000_0_circle,PASS,0,0,two output channels
+motion_power_48000_5_step,PASS,2.21117669952e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_48000_5_step,PASS,0,0,two output channels
+motion_reach_48000_5_step,PASS,0,0,samples from first accepted target; not device latency
+motion_power_48000_5_circle,PASS,2.8946509012e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_48000_5_circle,PASS,0,0,two output channels
+motion_power_48000_10_step,PASS,2.32031986513e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_48000_10_step,PASS,0,0,two output channels
+motion_reach_48000_10_step,PASS,0,0,samples from first accepted target; not device latency
+motion_power_48000_10_circle,PASS,3.0450882571e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_48000_10_circle,PASS,0,0,two output channels
+motion_power_48000_20_step,PASS,2.55331078503e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_48000_20_step,PASS,0,0,two output channels
+motion_reach_48000_20_step,PASS,0,0,samples from first accepted target; not device latency
+motion_power_48000_20_circle,PASS,2.89571511436e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_48000_20_circle,PASS,0,0,two output channels
+motion_power_96000_0_step,PASS,0,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_96000_0_step,PASS,0,0,two output channels
+motion_reach_96000_0_step,PASS,0,0,samples from first accepted target; not device latency
+motion_power_96000_0_circle,PASS,1.91205650424e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_96000_0_circle,PASS,0,0,two output channels
+motion_power_96000_5_step,PASS,2.32031986513e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_96000_5_step,PASS,0,0,two output channels
+motion_reach_96000_5_step,PASS,0,0,samples from first accepted target; not device latency
+motion_power_96000_5_circle,PASS,3.0450882571e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_96000_5_circle,PASS,0,0,two output channels
+motion_power_96000_10_step,PASS,2.55331078503e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_96000_10_step,PASS,0,0,two output channels
+motion_reach_96000_10_step,PASS,0,0,samples from first accepted target; not device latency
+motion_power_96000_10_circle,PASS,3.0450882571e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_96000_10_circle,PASS,0,0,two output channels
+motion_power_96000_20_step,PASS,2.70252369594e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_96000_20_step,PASS,0,0,two output channels
+motion_reach_96000_20_step,PASS,0,0,samples from first accepted target; not device latency
+motion_power_96000_20_circle,PASS,3.04016225527e-07,2e-06,unit mono probe; this is not total mixed audio power
+motion_finite_96000_20_circle,PASS,0,0,two output channels
+partition_0_0_37,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_0_0_256,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_0_0_512,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_0_0_1024,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_0_1_37,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_0_1_256,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_0_1_512,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_0_1_1024,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_5_0_37,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_5_0_256,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_5_0_512,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_5_0_1024,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_5_1_37,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_5_1_256,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_5_1_512,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_5_1_1024,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_20_0_37,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_20_0_256,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_20_0_512,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_20_0_1024,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_20_1_37,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_20_1_256,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_20_1_512,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+partition_20_1_1024,PASS,0,2e-06,same sample-timestamped events; blocks split at event boundaries
+attenuation_callback_error,PASS,9.49949025691e-11,1e-07,tests existing callback only; no custom Linear model or Unity gain application claimed
+distance_delegation_flag,PASS,0,0,modern host delegates gain to the spatializer
+free_field_audibility_bands0_blend0.000000_distance0.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend0.000000_distance0.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands0_blend0.000000_distance0.500000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend0.000000_distance0.500000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands0_blend0.000000_distance1.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend0.000000_distance1.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands0_blend0.000000_distance2.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend0.000000_distance2.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands0_blend0.000000_distance4.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend0.000000_distance4.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands0_blend0.000000_distance8.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend0.000000_distance8.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands0_blend0.000000_distance512.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend0.000000_distance512.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands0_blend0.500000_distance0.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend0.500000_distance0.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands0_blend0.500000_distance0.500000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend0.500000_distance0.500000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands0_blend0.500000_distance1.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend0.500000_distance1.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands0_blend0.500000_distance2.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend0.500000_distance2.000000,PASS,2.98023223877e-08,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands0_blend0.500000_distance4.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend0.500000_distance4.000000,PASS,2.98023223877e-08,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands0_blend0.500000_distance8.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend0.500000_distance8.000000,PASS,2.98023223877e-08,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands0_blend0.500000_distance512.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend0.500000_distance512.000000,PASS,2.71247699857e-08,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands0_blend1.000000_distance0.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend1.000000_distance0.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands0_blend1.000000_distance0.500000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend1.000000_distance0.500000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands0_blend1.000000_distance1.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend1.000000_distance1.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands0_blend1.000000_distance2.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend1.000000_distance2.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands0_blend1.000000_distance4.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend1.000000_distance4.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands0_blend1.000000_distance8.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend1.000000_distance8.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands0_blend1.000000_distance512.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands0_blend1.000000_distance512.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend0.000000_distance0.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend0.000000_distance0.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend0.000000_distance0.500000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend0.000000_distance0.500000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend0.000000_distance1.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend0.000000_distance1.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend0.000000_distance2.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend0.000000_distance2.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend0.000000_distance4.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend0.000000_distance4.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend0.000000_distance8.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend0.000000_distance8.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend0.000000_distance512.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend0.000000_distance512.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend0.500000_distance0.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend0.500000_distance0.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend0.500000_distance0.500000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend0.500000_distance0.500000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend0.500000_distance1.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend0.500000_distance1.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend0.500000_distance2.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend0.500000_distance2.000000,PASS,1.19209289551e-07,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend0.500000_distance4.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend0.500000_distance4.000000,PASS,1.19209289551e-07,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend0.500000_distance8.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend0.500000_distance8.000000,PASS,1.19209289551e-07,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend0.500000_distance512.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend0.500000_distance512.000000,PASS,1.18743628263e-07,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend1.000000_distance0.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend1.000000_distance0.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend1.000000_distance0.500000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend1.000000_distance0.500000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend1.000000_distance1.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend1.000000_distance1.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend1.000000_distance2.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend1.000000_distance2.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend1.000000_distance4.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend1.000000_distance4.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend1.000000_distance8.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend1.000000_distance8.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+free_field_audibility_bands1_blend1.000000_distance512.000000,PASS,0,1e-07,callback reports 1/r
+distance_after_effects_bands1_blend1.000000_distance512.000000,PASS,0,2e-06,scaled final stereo output with spatial blend and saturation
+legacy_audio_source_gain_applied,PASS,0,1e-07,host rolloff applied once by DSP
+free_field_applies_without_callback,PASS,0,1e-07,DSP uses geometry immediately when mode is enabled
+legacy_gain_restored_on_disable,PASS,0,1e-07,latest host rolloff is restored
+older_host_owns_distance_attenuation,PASS,0,1e-07,legacy host receives callback gain without DSP applying it twice
+mono_to_stereo_applies_distance,PASS,0,1e-07,attenuated channel mapping with zero padding
+in_place_mono_applies_distance,PASS,0,1e-07,mono passthrough still applies distance at the modern API boundary
+nonstereo_legacy_distance_gain,PASS,0,1e-07,modern host rolloff applies with partial blend even without stereo effects
+distance_gain_ramps_across_blocks,PASS,2.84910202031e-06,5e-06,5 ms ramp at 48 kHz and unchanged target across blocks
+probe_before_dsp,PASS,0,0,no synthetic level before actual audio is processed
+probe_rejects_short_output,PASS,0,0,grid API validates the output buffer
+probe_points_validate_count,PASS,0,0,the sparse API rejects counts outside its work budget
+probe_grid_matches_dsp_block_0,PASS,2.05339000248e-08,1e-07,27 independently rendered receivers with saturation and sample-wise gain and blend
+probe_selected_points_match_dsp_block_0,PASS,2.05339000248e-08,1e-07,world-space point list matches independent final outputs in caller order
+probe_center_matches_actual_listener_0,PASS,2.05339000248e-08,1e-07,capture preserves the audible DSP output
+probe_grid_matches_dsp_block_1,PASS,4.54618709345e-09,1e-07,27 independently rendered receivers with saturation and sample-wise gain and blend
+probe_selected_points_match_dsp_block_1,PASS,4.54618709345e-09,1e-07,world-space point list matches independent final outputs in caller order
+probe_center_matches_actual_listener_1,PASS,1.41284761668e-09,1e-07,capture preserves the audible DSP output
+probe_world_center,PASS,0,0,texture origin and measured samples describe the same audio block
+probe_read_once_per_block,PASS,0,0,no new volume after a duplicate read
+probe_selected_points_read_once,PASS,0,0,selected points require a fresh DSP snapshot
+probe_requires_free_field,PASS,0,0,listener-specific Unity rolloff is unavailable at virtual receivers
+probe_recycled_slot_rejects_old_source,PASS,0,0,old audio instances cannot publish into a newly registered display
+air_probe_matches_listener,PASS,7.76675853792e-14,1e-08,stationary probe with captured pre-roll and distance cache
+air_spatial_blend_zero,PASS,0,0,2D stereo signal bypasses absorption exactly
+air_spatial_blend_half,PASS,1.73846881335e-09,5e-07,absorption applies to the 3D contribution only
+air_probe_matches_listener_interpolated,PASS,1.6810087497e-10,1e-08,stationary probe with captured pre-roll and distance cache
+air_spatial_blend_zero_interpolated,PASS,0,0,2D stereo signal bypasses absorption exactly
+air_spatial_blend_half_interpolated,PASS,1.58782865328e-09,5e-07,absorption applies to the 3D contribution only
+air_probe_matches_listener_cold,PASS,2.78693204937e-14,1e-08,stationary probe with captured pre-roll and distance cache
+air_spatial_blend_zero_cold,PASS,0,0,2D stereo signal bypasses absorption exactly
+air_spatial_blend_half_cold,PASS,7.45058063856e-10,5e-07,absorption applies to the 3D contribution only
+air_probe_matches_listener_dry,PASS,1.77619141387e-14,1e-08,stationary probe with captured pre-roll and distance cache
+air_spatial_blend_zero_dry,PASS,0,0,2D stereo signal bypasses absorption exactly
+air_spatial_blend_half_dry,PASS,2.9181440736e-09,5e-07,absorption applies to the 3D contribution only
+air_1khz_loss_db_error,PASS,0.000137474558878,0.08,shelf approximation at 101.325 kPa
+air_8khz_loss_db_error,PASS,0.0180652727244,0.35,shelf approximation at 101.325 kPa
+air_8khz_pressure_difference_db_error,PASS,0.0775288759544,0.35,lower pressure changes the modeled frequency response
+air_8khz_temperature_difference_db_error,PASS,0.44866788026,0.5,changing only temperature updates the existing filter
+air_8khz_humidity_difference_db_error,PASS,0.199333131874,0.35,changing only humidity updates the existing filter
+air_reference_distance_transparent,PASS,0,0,exact bypass at the 1 m reference
+air_low_sample_rate_response,PASS,0.0285218124319,0.1,anchors clipped below Nyquist
+air_pressure_minimum,PASS,0,0,kPa lower bound
+air_pressure_maximum,PASS,0,0,kPa upper bound
+occlusion_disabled_meter,PASS,0,0,meter is opt-in
+occlusion_clear_passthrough,PASS,0,0,clear ray leaves the signal transparent
+occlusion_meter_above_threshold,PASS,0,0,direct-path RMS exceeds -60 dBFS
+occlusion_meter_below_threshold,PASS,0,0,direct-path RMS below -60 dBFS
+occlusion_meter_excludes_wall,PASS,0,1e-10,wall filtering cannot latch the eligibility gate closed
+occlusion_broadband_db,PASS,0.0299933397805,0.1,low-frequency loss from the wall
+occlusion_high_frequency_loss_db,PASS,-16.1447511463,-15,blocked high frequencies are attenuated more than low frequencies
+occlusion_open_recovery,PASS,0,1e-10,unblocked output returns to its original level after interpolation
+occlusion_2d_bypass,PASS,0,0,occlusion only processes the spatialized signal
+occlusion_mono_loss_db,PASS,-28.1747445777,-27,mono fallback applies the wall gain and filter
+probe_clear_matches_dsp_low,PASS,1.24553628503e-07,0.001,an open probe remains clear while the actual listener is blocked
+probe_blocked_matches_dsp_low,PASS,1.51544354773e-07,0.001,a blocked probe measures the same filtered output as the listener in steady state
+probe_clear_matches_dsp_high,PASS,2.10933122417e-07,0.001,an open probe remains clear while the actual listener is blocked
+probe_blocked_matches_dsp_high,PASS,6.96955279251e-08,0.001,a blocked probe measures the same filtered output as the listener in steady state
+probe_clear_matches_dsp_air_and_wall,PASS,1.57132477951e-07,0.001,an open probe remains clear while the actual listener is blocked
+probe_blocked_matches_dsp_air_and_wall,PASS,5.86221721838e-08,0.001,a blocked probe measures the same filtered output as the listener in steady state
+probe_clear_matches_dsp_partial_blend,PASS,2.34019290942e-07,0.001,an open probe remains clear while the actual listener is blocked
+probe_blocked_matches_dsp_partial_blend,PASS,1.94371387517e-08,0.001,a blocked probe measures the same filtered output as the listener in steady state
+probe_clear_matches_dsp_2d,PASS,1.02963312825e-07,0.001,an open probe remains clear while the actual listener is blocked
+probe_blocked_matches_dsp_2d,PASS,1.02963312825e-07,0.001,a blocked probe measures the same filtered output as the listener in steady state
+reset_snaps_to_target,PASS,0,1e-07,no stale ramp after reset
+dsp_gap_snaps_to_target,PASS,0,1e-07,discontinuous synthetic DSP tick
+sample_rate_change_snaps,PASS,0,1e-07,sample rate reinitialization
+invalid_transform_bypasses,PASS,0,0,safe stereo bypass
+invalid_transform_recovers,PASS,0,1e-07,normal transform after bypass
+antiphase_stereo_cancels_at_blend1,PASS,0,0,documents current stereo-to-mono mean; not a quality benefit
+blend0_preserves_stereo,PASS,0,0,4-band off and unity output gain
+zero_frames_preserves_output,PASS,0,0,zero-length callback
+unsupported_mono_safe_bypass,PASS,0,0,channel fallback
+independent_source_states,PASS,0,1e-07,interleaved independent source callbacks
+snapshot_short_buffer_rejected,PASS,0,0,snapshot ABI bounds
+extreme_crossovers_finite,PASS,0,0,finite output with clamped out-of-order crossovers
+four_band_neutral_max_abs_db,PASS,5.06417534054e-07,0.005,steady sine RMS; engineering regression tolerance not a perceptual threshold
+four_band_identical_channels,PASS,0,0,identical stereo inputs
+four_band_finite_outputs,PASS,0,0,all frequency-response runs

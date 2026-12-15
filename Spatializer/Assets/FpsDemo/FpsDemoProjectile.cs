@@ -10,6 +10,7 @@ public sealed class FpsDemoProjectile : MonoBehaviour
 
     private Rigidbody body;
     private CapsuleCollider capsule;
+    private Collider shooter;
     private IObjectPool<FpsDemoProjectile> pool;
     private float expiresAt;
     private bool inFlight;
@@ -22,14 +23,15 @@ public sealed class FpsDemoProjectile : MonoBehaviour
 
     internal void Initialize(IObjectPool<FpsDemoProjectile> owner) => pool = owner;
 
-    internal void Launch(Transform aim, Collider shooter, float speed, float lifetime)
+    internal void Launch(Vector3 origin, Quaternion rotation, Collider shooter, float speed, float lifetime)
     {
-        transform.SetPositionAndRotation(aim.position, aim.rotation * CapsuleForward);
+        transform.SetPositionAndRotation(origin, rotation * CapsuleForward);
+        this.shooter = shooter;
         expiresAt = Time.time + lifetime;
         inFlight = true;
         gameObject.SetActive(true);
         Physics.IgnoreCollision(capsule, shooter);
-        body.linearVelocity = aim.forward * speed;
+        body.linearVelocity = rotation * Vector3.forward * speed;
     }
 
     private void Update()
@@ -47,6 +49,9 @@ public sealed class FpsDemoProjectile : MonoBehaviour
     private void ReturnToPool()
     {
         inFlight = false;
+        if (shooter != null && shooter.enabled && shooter.gameObject.activeInHierarchy)
+            Physics.IgnoreCollision(capsule, shooter, false);
+        shooter = null;
         body.linearVelocity = Vector3.zero;
         body.angularVelocity = Vector3.zero;
         pool.Release(this);

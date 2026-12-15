@@ -12,6 +12,7 @@ public sealed class SpatialLevelMap : MonoBehaviour
     private const float DisplayInterval = 1f / 20f;
     private const float CaptureTimeout = 0.25f;
     private const int ProbeTokenParameter = 22;
+    private const CameraEvent SurfacePass = CameraEvent.AfterImageEffects;
     private const int ViewWidth = 15;
     private const int ViewHeight = 9;
     private const int ViewSlices = 11;
@@ -58,6 +59,7 @@ public sealed class SpatialLevelMap : MonoBehaviour
     private Vector4 measuredDepths;
     private bool hasMeasurement;
     private bool captureRequested;
+    private bool probeUnavailable;
 
     [DllImport("AudioPluginDemo", CallingConvention = CallingConvention.Cdecl)]
     private static extern int Spatializer_CreateLevelProbe();
@@ -76,24 +78,13 @@ public sealed class SpatialLevelMap : MonoBehaviour
     private void OnEnable()
     {
         audioSource = GetComponent<AudioSource>();
-        renderCamera = observationCamera;
-        if (renderCamera == null || surfaceShader == null || !surfaceShader.isSupported ||
-            !SystemInfo.supports3DTextures || !SystemInfo.SupportsTextureFormat(TextureFormat.RFloat))
-            return;
+        probeUnavailable = surfaceShader == null || !surfaceShader.isSupported ||
+            !SystemInfo.supports3DTextures || !SystemInfo.SupportsTextureFormat(TextureFormat.RFloat);
+        nextUpdate = Time.unscaledTime;
+    }
 
-        try
-        {
-            probeToken = Spatializer_CreateLevelProbe();
-        }
-        catch (Exception exception) when (exception is DllNotFoundException ||
-            exception is EntryPointNotFoundException || exception is BadImageFormatException)
-        {
-            Debug.LogWarning($"[Spatializer] The native level probe could not be loaded. {exception.Message}", this);
-        }
-
-        if (probeToken == 0)
-            return;
-
+    private void InitializeSurface()
+    {
         if (occlusion == null)
             occlusion = FindAnyObjectByType<SpatializerOcclusion>();
         viewTexture = new Texture3D(ViewWidth, ViewHeight, ViewSlices, TextureFormat.RFloat, false)
@@ -106,25 +97,23 @@ public sealed class SpatialLevelMap : MonoBehaviour
         surfaceProperties ??= new MaterialPropertyBlock();
         surfaceDraw = new CommandBuffer { name = "Acoustic level on visible surfaces" };
         renderCamera.depthTextureMode |= DepthTextureMode.Depth;
-        renderCamera.AddCommandBuffer(CameraEvent.BeforeForwardAlpha, surfaceDraw);
-        revision = 0;
-        nextUpdate = Time.unscaledTime;
+        renderCamera.AddCommandBuffer(SurfacePass, surfaceDraw);
     }
 
     private void OnDisable()
     {
         StopCapture();
+        ReleaseSurface();
+    }
+
+    private void ReleaseSurface()
+    {
         if (surfaceDraw != null)
         {
             if (renderCamera != null)
-                renderCamera.RemoveCommandBuffer(CameraEvent.BeforeForwardAlpha, surfaceDraw);
+                renderCamera.RemoveCommandBuffer(SurfacePass, surfaceDraw);
             surfaceDraw.Release();
             surfaceDraw = null;
-        }
-        if (probeToken != 0)
-        {
-            Spatializer_DestroyLevelProbe(probeToken);
-            probeToken = 0;
         }
         Destroy(viewTexture);
         Destroy(surfaceMaterial);
@@ -145,11 +134,8 @@ public sealed class SpatialLevelMap : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (surfaceDraw == null)
-            return;
-
-        surfaceDraw.Clear();
-        if (renderCamera == null || !renderCamera.isActiveAndEnabled || surfaceOpacity <= 0f ||
+        surfaceDraw?.Clear();
+        if (probeUnavailable || surfaceOpacity <= 0f ||
             !audioSource.isPlaying || !audioSource.spatialize || audioSource.mute)
         {
             StopCapture();
@@ -160,16 +146,14 @@ public sealed class SpatialLevelMap : MonoBehaviour
         if (now >= nextUpdate)
         {
             nextUpdate = now + DisplayInterval;
-            bool requested = audioSource.SetSpatializerFloat(ProbeTokenParameter, probeToken);
-            captureRequested |= requested;
-            if (requested && MeasureViewProbes())
+            if (TryRequestCapture() && MeasureViewProbes())
             {
                 lastMeasurement = now;
                 hasMeasurement = true;
             }
         }
 
-        if (!hasMeasurement)
+        if (!hasMeasurement || renderCamera == null || !renderCamera.isActiveAndEnabled)
             return;
 
         bool captureIsFresh = now - lastMeasurement <= CaptureTimeout;
@@ -190,12 +174,57 @@ public sealed class SpatialLevelMap : MonoBehaviour
         surfaceDraw.DrawProcedural(Matrix4x4.identity, surfaceMaterial, 0, MeshTopology.Triangles, 3, 1, surfaceProperties);
     }
 
+    private bool TryRequestCapture()
+    {
+        if (renderCamera == null)
+        {
+            StopCapture();
+            ReleaseSurface();
+            renderCamera = observationCamera;
+            if (renderCamera == null)
+                renderCamera = FindAnyObjectByType<AcousticMinimap>()?.ObservationCamera;
+        }
+        if (renderCamera == null || !renderCamera.isActiveAndEnabled)
+        {
+            StopCapture();
+            return false;
+        }
+        if (probeToken == 0)
+        {
+            try
+            {
+                probeToken = Spatializer_CreateLevelProbe();
+            }
+            catch (Exception exception) when (exception is DllNotFoundException ||
+                exception is EntryPointNotFoundException || exception is BadImageFormatException)
+            {
+                probeUnavailable = true;
+                Debug.LogWarning($"[Spatializer] The native level probe could not be loaded. {exception.Message}", this);
+            }
+            if (probeToken == 0)
+                return false;
+
+            revision = 0;
+            if (surfaceDraw == null)
+                InitializeSurface();
+        }
+
+        bool requested = audioSource.SetSpatializerFloat(ProbeTokenParameter, probeToken);
+        captureRequested |= requested;
+        return requested;
+    }
+
     private void StopCapture()
     {
         if (captureRequested && audioSource != null && audioSource.spatialize)
             audioSource.SetSpatializerFloat(ProbeTokenParameter, 0f);
         captureRequested = false;
         hasMeasurement = false;
+        if (probeToken != 0)
+        {
+            Spatializer_DestroyLevelProbe(probeToken);
+            probeToken = 0;
+        }
     }
 
     private bool MeasureViewProbes()

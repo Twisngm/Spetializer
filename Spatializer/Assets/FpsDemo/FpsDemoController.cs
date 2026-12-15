@@ -10,6 +10,7 @@ public sealed class FpsDemoController : MonoBehaviour
     private const int PrewarmedProjectileCount = 16;
 
     [SerializeField] private Camera view;
+    [SerializeField] private Transform muzzle;
     [SerializeField] private FpsDemoProjectile projectilePrefab;
     [SerializeField, Min(0f)] private float moveSpeed = 5f;
     [SerializeField, Min(0f)] private float runSpeed = 8f;
@@ -22,16 +23,29 @@ public sealed class FpsDemoController : MonoBehaviour
     [SerializeField] private AudioSource runAudio;
     [SerializeField] private AudioSource fireAudio;
 
+    [Header("Shuffle Clip Pools")]
+    [SerializeField] private AudioClip[] walkClips;
+    [SerializeField] private AudioClip[] runClips;
+    [SerializeField] private AudioClip[] fireClips;
+
     private CharacterController character;
+    private AudioClipShuffle walkShuffle;
+    private AudioClipShuffle runShuffle;
+    private AudioClipShuffle fireShuffle;
     private GameObject projectileRoot;
     private ObjectPool<FpsDemoProjectile> projectilePool;
     private Vector3 spawnPosition;
     private float pitch;
     private float verticalSpeed;
 
+    internal Vector3 AimPosition => view.transform.position;
+
     private void Awake()
     {
         character = GetComponent<CharacterController>();
+        walkShuffle = new AudioClipShuffle(walkClips);
+        runShuffle = new AudioClipShuffle(runClips);
+        fireShuffle = new AudioClipShuffle(fireClips);
         spawnPosition = transform.position;
         pitch = Mathf.DeltaAngle(0f, view.transform.localEulerAngles.x);
 
@@ -62,8 +76,8 @@ public sealed class FpsDemoController : MonoBehaviour
     private void OnDisable()
     {
         SetCursorCaptured(false);
-        SetMovementAudio(walkAudio, false);
-        SetMovementAudio(runAudio, false);
+        SetMovementAudio(walkAudio, walkShuffle, false);
+        SetMovementAudio(runAudio, runShuffle, false);
     }
 
     private void OnDestroy()
@@ -136,8 +150,8 @@ public sealed class FpsDemoController : MonoBehaviour
         Vector3 actualVelocity = character.velocity;
         bool movingOnGround = character.isGrounded && input != Vector2.zero &&
             new Vector2(actualVelocity.x, actualVelocity.z).sqrMagnitude > 0.01f;
-        SetMovementAudio(walkAudio, movingOnGround && !isRunning);
-        SetMovementAudio(runAudio, movingOnGround && isRunning);
+        SetMovementAudio(walkAudio, walkShuffle, movingOnGround && !isRunning);
+        SetMovementAudio(runAudio, runShuffle, movingOnGround && isRunning);
 
         if (transform.position.y < spawnPosition.y - 6f)
         {
@@ -159,26 +173,57 @@ public sealed class FpsDemoController : MonoBehaviour
     private void Fire()
     {
         Transform aim = view.transform;
-        var projectile = projectilePool.Get();
-        projectile.Launch(aim, character, projectileSpeed, projectileLifetime);
+        Vector3 origin = muzzle != null ? muzzle.position : aim.position;
+        Quaternion rotation = aim.rotation;
 
-        if (fireAudio != null && fireAudio.clip != null)
-            fireAudio.PlayOneShot(fireAudio.clip);
+        if (muzzle != null)
+        {
+            if (Physics.Linecast(aim.position, origin, Physics.AllLayers, QueryTriggerInteraction.Ignore))
+                return;
+
+            float range = projectileSpeed * projectileLifetime;
+            Vector3 aimPoint = Physics.Raycast(aim.position, aim.forward, out var hit, range,
+                Physics.AllLayers, QueryTriggerInteraction.Ignore)
+                ? hit.point
+                : aim.position + aim.forward * range;
+            Vector3 direction = aimPoint - origin;
+            if (Vector3.Dot(direction, aim.forward) > 0f)
+                rotation = Quaternion.LookRotation(direction, aim.up);
+        }
+
+        LaunchProjectile(origin, rotation, character);
+
+        if (fireAudio != null && fireAudio.isActiveAndEnabled)
+        {
+            AudioClip clip = fireShuffle.Next() ?? fireAudio.clip;
+            if (clip != null)
+                fireAudio.PlayOneShot(clip);
+        }
     }
 
-    private static void SetMovementAudio(AudioSource source, bool shouldPlay)
+    internal void LaunchProjectile(Vector3 origin, Quaternion rotation, Collider shooter)
     {
-        if (source == null)
+        var projectile = projectilePool.Get();
+        projectile.Launch(origin, rotation, shooter, projectileSpeed, projectileLifetime);
+    }
+
+    private static void SetMovementAudio(AudioSource source, AudioClipShuffle shuffle, bool shouldPlay)
+    {
+        if (source == null || !source.isActiveAndEnabled)
             return;
 
-        if (shouldPlay && source.clip != null)
+        if (!shouldPlay)
         {
-            if (!source.isPlaying)
-                source.Play();
+            if (source.isPlaying)
+                source.Stop();
         }
-        else if (source.isPlaying)
+        else if (!source.isPlaying)
         {
-            source.Stop();
+            AudioClip clip = shuffle.Next();
+            if (clip != null)
+                source.PlayOneShot(clip);
+            else if (source.clip != null)
+                source.Play();
         }
     }
 

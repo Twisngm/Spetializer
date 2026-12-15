@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "started_utc": "2026-12-15T16:31:43.7234018Z",
+  "project_root": "C:\\Users\\chdua\\Spetializer\\Spatializer",
+  "git_commit": "32d7260e468244b952493204132d7d55d3ca8a8d",
+  "git_status": [
+    " M Assets/FpsDemo/FpsDemoController.cs",
+    " M Assets/FpsDemo/FpsDemoProjectile.cs",
+    " D Assets/ObservationViewToggle.cs",
+    " D Assets/ObservationViewToggle.cs.meta",
+    " M Assets/Scenes.meta",
+    " M Assets/Scenes/SampleScene.unity",
+    " M Assets/SpatialLevelMap.cs",
+    " M Docs/SpatializerDistanceAttenuation.md",
+    " M ProjectSettings/TagManager.asset",
+    "?? Assets/AcousticMinimap.cs",
+    "?? Assets/AcousticMinimap.cs.meta",
+    "?? Assets/FpsDemo/AudioClipShuffle.cs",
+    "?? Assets/FpsDemo/AudioClipShuffle.cs.meta",
+    "?? Assets/FpsDemo/DemoGunshot.wav",
+    "?? Assets/FpsDemo/DemoGunshot.wav.meta",
+    "?? Assets/FpsDemo/DemoWeapon.mat",
+    "?? Assets/FpsDemo/DemoWeapon.mat.meta",
+    "?? Assets/FpsDemo/EnemyArmor.mat",
+    "?? Assets/FpsDemo/EnemyArmor.mat.meta",
+    "?? Assets/FpsDemo/EnemyMumble.wav",
+    "?? Assets/FpsDemo/EnemyMumble.wav.meta",
+    "?? Assets/FpsDemo/EnemyUnit.prefab",
+    "?? Assets/FpsDemo/EnemyUnit.prefab.meta",
+    "?? Assets/FpsDemo/FpsDemoEnemy.cs",
+    "?? Assets/FpsDemo/FpsDemoEnemy.cs.meta",
+    "?? Assets/FpsDemo/GunshotDirectionHud.cs",
+    "?? Assets/FpsDemo/GunshotDirectionHud.cs.meta",
+    "?? Assets/FpsDemo/GunshotEmitter.cs",
+    "?? Assets/FpsDemo/GunshotEmitter.cs.meta",
+    "?? \"Assets/Low Poly Character Series 1_SWAT.meta\"",
+    "?? \"Assets/Low Poly Character Series 1_SWAT/\"",
+    "?? Assets/MinimapGrayscale.cs",
+    "?? Assets/MinimapGrayscale.cs.meta",
+    "?? Assets/MinimapGrayscale.shader",
+    "?? Assets/MinimapGrayscale.shader.meta",
+    "?? Assets/OfficeCQB.meta",
+    "?? Assets/OfficeCQB/",
+    "?? \"Assets/Scenes/Demo Lighting Settings.lighting\"",
+    "?? \"Assets/Scenes/Demo Lighting Settings.lighting.meta\"",
+    "?? \"Assets/Scenes/Demo_Series 1.unity\"",
+    "?? \"Assets/Scenes/Demo_Series 1.unity.meta\"",
+    "?? Assets/Scenes/OfficeCQB.unity",
+    "?? Assets/Scenes/OfficeCQB.unity.meta",
+    "?? Assets/nappin.meta",
+    "?? Assets/nappin/",
+    "?? Tests/SpatializerEvaluation/Results/20261215T163135744Z/"
+  ],
+  "source_files": [
+    {
+      "sha256": "82F09A39B1BD37EDCB7F8FEACA81FE9CF64F15CAAD80F6083014749EFE6DFEDB",
+      "path": "Tests/SpatializerEvaluation/SpatializerEvaluation.cpp"
+    },
+    {
+      "sha256": "B194742AF1360AE39B0F4544DC371A692FA0E32B109BDDBDF648877963C35F26",
+      "path": "Tests/SpatializerEvaluation/Run-Evaluation.ps1"
+    },
+    {
+      "sha256": "F29BD45EC790500DEAF504669D6566ADE31377055512EA61A070B2DABB6F7F6F",
+      "path": "Tests/SpatializerEvaluation/analyze_results.py"
+    },
+    {
+      "sha256": "2E297A81229E20DB771AD71EDC0100E548EB81D2E1D2A42B2A4C55C9E751E42A",
+      "path": "NativeCode/Plugin_Spatializer.cpp"
+    },
+    {
+      "sha256": "DB17F245E67EEEC785C8AD968F2936B2A28C32C5A992A6F0B0F0B422AAAEFCC6",
+      "path": "NativeCode/SpatializerDSP.h"
+    },
+    {
+      "sha256": "B31A1E174622311C1A4D2F3F054E59D06570F7123C0FBFC3DE4CB544431E169D",
+      "path": "NativeCode/SpatializerParameters.h"
+    },
+    {
+      "sha256": "0D4BAD016B64F6D848B03E77136A526CFA0AD91D459E413300DBB4E8B50F2452",
+      "path": "NativeCode/AudioPluginInterface.h"
+    },
+    {
+      "sha256": "20AEEED5CF9D91BC3BC0EA6B750212D739C1DF508C116E8DC6437BAADEAA5297",
+      "path": "ProjectSettings/AudioManager.asset"
+    }
+  ],
+  "subject": "deployed_custom_spatializer_dll",
+  "dll_path": "C:\\Users\\chdua\\Spetializer\\Spatializer\\Assets\\Plugins\\x86_64\\AudioPluginDemo.dll",
+  "dll_sha256": "B55BB5CBE338261D38FA1DEF93F89409558F7FFCB120D53D20C56F6D0B8A09DC",
+  "dll_source_match": "not_asserted; DLL hash identifies the actual tested binary",
+  "executable_sha256": "ED220DE3EAB1A2E902B246FE4AE0F0F051A83AE43140C064E2B590E6F8434D7A",
+  "os": "Microsoft Windows NT 10.0.26300.0",
+  "process_architecture": "AMD64",
+  "processor": "AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD",
+  "logical_processors": 12,
+  "visual_studio": "C:\\Program Files\\Microsoft Visual Studio\\18\\Community",
+  "harness_flags": "/std:c++17 /O2 /fp:precise /EHsc /DNDEBUG",
+  "benchmark_repeats": 5,
+  "benchmark_blocks": 96,
+  "benchmark_scope": "single-thread offline native callback wall time; not Unity DSP CPU, audio device latency, or an underrun measurement",
+  "unavailable": [
+    "Unity engine DSP CPU",
+    "Unity Native SDK original comparison",
+    "Steam Audio comparison",
+    "end-to-end device latency",
+    "custom Linear attenuation model",
+    "listening/localization scores"
+  ],
+  "completed_utc": "2026-12-15T16:31:51.5895605Z",
+  "evaluation_exit_code": 0
+}

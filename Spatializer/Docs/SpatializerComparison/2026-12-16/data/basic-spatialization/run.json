@@ -1,0 +1,38 @@
+{
+  "renderers": [
+    "current",
+    "steam",
+    "unity-sdk"
+  ],
+  "buffers": [
+    1024
+  ],
+  "sample_rate": 48000,
+  "mode": "all",
+  "cpu_repeats": 1,
+  "cpu_voices": [
+    1,
+    8,
+    16,
+    32
+  ],
+  "profile_export": true,
+  "unity_editor": "C:\\Unity Versions\\6000.0.73f1\\Editor\\Unity.exe",
+  "inputs": {
+    "current": {
+      "filename": "AudioPluginDemo.dll",
+      "sha256": "ea6be1bbcbc0d612cacacd869970f22320d22d225dfc6f8d1228881fb7247190"
+    },
+    "steam": {
+      "filename": "audioplugin_phonon.dll",
+      "sha256": "90aa3e56f459308c4b39ff16bd87f447e8b9f3af35f23106180d0696dcd0064f"
+    },
+    "unity-sdk": {
+      "filename": "AudioPluginDemo.dll",
+      "sha256": "1eedf2f584d563daa54ac64ea60f65e1863994fbdce7bc9e229d4e79c4de26c8"
+    }
+  },
+  "default_steam_release": "4.8.1",
+  "default_unity_sdk_revision": "bc7893edbba4c8a592777e590e34f21a11d762b4",
+  "harness_sha256": "cd549669dca70a6c9ac7a418e675bfd2f301ed68c5b583bc119849abee13bb63"
+}

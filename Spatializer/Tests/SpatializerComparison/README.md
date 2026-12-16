@@ -2,6 +2,10 @@
 
 현재 `Demo Spatializer`, Steam Audio 4.8.1의 내장 HRTF, Unity Native Audio Plugin SDK 원본 HRTF 예제를 같은 Unity Standalone 조건에서 계측한다. 각도별로 좌우 채널에 분배되는 레벨, 이동 중 출력 변화, 동시 음원 수에 따른 DSP CPU를 기록한다. 세 렌더러는 동일한 테스트 씬에서 각각 실행한다. [Steam Audio 소스 설정](https://valvesoftware.github.io/steam-audio/doc/unity/source.html) · [Unity Audio Spatializer SDK](https://docs.unity3d.com/6000.0/Documentation/Manual/AudioSpatializerSDK.html)
 
+## 측정 보고서
+
+- [2026년 12월 16일 공간음향 비교 결과](../../Docs/SpatializerComparison/2026-12-16/report.md)
+
 ## 실행
 
 Windows x64, Python 3.11 이상, Unity `6000.0.73f1` 및 Windows Standalone Build Support, 활성화된 Unity 라이선스와 오디오 출력 장치가 필요하다. 저장소 루트에서 다음 명령을 실행한다.

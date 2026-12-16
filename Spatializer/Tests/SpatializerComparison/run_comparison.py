@@ -13,7 +13,7 @@ import tarfile
 import urllib.request
 import zipfile
 
-from analyze_comparison import FEATURES, analyze
+from analyze_comparison import FEATURES, analyze, feature_cases
 
 
 HERE = Path(__file__).resolve().parent
@@ -160,13 +160,13 @@ def compile_for_prebuilt(editor, template, exe, renderer):
                    check=True, timeout=90)
 
 
-def run_features(exe, config, renderer, buffer_size, counts, repeats):
-    for feature in FEATURES:
+def run_features(exe, config, renderer, buffer_size, counts, repeats, features=FEATURES):
+    for feature in features:
         run_player(exe, config / "features" / feature / "signal", renderer, buffer_size, "feature-signal",
                    "-comparisonFeature", feature)
     counts = list(counts)
     for repeat in range(1, repeats + 1):
-        order = FEATURES if repeat % 2 else tuple(reversed(FEATURES))
+        order = features if repeat % 2 else tuple(reversed(features))
         for count in counts:
             for moving in (False, True):
                 scenario = f"{count:02d}_{'moving' if moving else 'static'}_{repeat:02d}"
@@ -181,22 +181,25 @@ def main():
     parser.add_argument("--unity", type=Path, required=True, help="Path to the project's Unity.exe version")
     parser.add_argument("--renderer", nargs="+", choices=PLUGIN)
     parser.add_argument("--buffer", type=int, nargs="+", choices=(256, 1024), default=[1024])
-    parser.add_argument("--mode", choices=("all", "signal", "cpu", "features"), default="all")
+    parser.add_argument("--mode", choices=("all", "signal", "cpu", "features", "combined"), default="all")
     parser.add_argument("--cpu-repeats", type=int, default=3)
-    parser.add_argument("--cpu-voices", type=int, nargs="+", choices=(1, 8, 16, 32), default=[1, 8, 16, 32])
+    parser.add_argument("--cpu-voices", type=int, nargs="+", choices=(1, 8, 16, 32))
     parser.add_argument("--sdk-dll", type=Path, help="Official Unity Native Audio Plugin SDK Win64 DLL")
     parser.add_argument("--steam-package", type=Path, help="Official Valve ZIP or SteamAudio.unitypackage")
     parser.add_argument("--download", action="store_true", help="Fetch missing default vendor files to .work/dependencies")
-    parser.add_argument("--prebuilt", type=Path, help="Existing comparison build run directory under .work (features mode)")
+    parser.add_argument("--prebuilt", type=Path, help="Existing comparison build run directory under .work (features or combined mode)")
     args = parser.parse_args()
     if not args.unity.is_file() or args.cpu_repeats < 1:
         parser.error("Provide a valid Unity.exe path and at least one CPU repetition.")
+    feature_mode = args.mode in ("features", "combined")
     if args.renderer is None:
-        args.renderer = ["current", "steam"] if args.mode == "features" else list(PLUGIN)
-    if args.mode == "features" and "unity-sdk" in args.renderer:
+        args.renderer = ["current", "steam"] if feature_mode else list(PLUGIN)
+    if args.cpu_voices is None:
+        args.cpu_voices = [32] if args.mode == "combined" else [1, 8, 16, 32]
+    if feature_mode and "unity-sdk" in args.renderer:
         parser.error("The unmodified Unity SDK HRTF sample has no equivalent feature toggles.")
-    if args.prebuilt and (args.mode != "features" or not args.prebuilt.is_dir()):
-        parser.error("--prebuilt needs a directory of existing test builds and is available in features mode.")
+    if args.prebuilt and (not feature_mode or not args.prebuilt.is_dir()):
+        parser.error("--prebuilt needs a directory of existing test builds and is available in features and combined modes.")
 
     sources = {"current": PRODUCTION_DLL}
     if "unity-sdk" in args.renderer:
@@ -237,8 +240,9 @@ def main():
             if not exe.is_file():
                 raise RuntimeError(f"No comparison Player was built. See {config / 'build.log'}.")
 
-            if args.mode == "features":
-                run_features(exe, config, renderer, buffer_size, dict.fromkeys(args.cpu_voices), args.cpu_repeats)
+            if feature_mode:
+                run_features(exe, config, renderer, buffer_size, dict.fromkeys(args.cpu_voices),
+                             args.cpu_repeats, feature_cases(args.mode, renderer))
                 if not args.prebuilt:
                     unity_process([*editor, "-executeMethod", "ComparisonEditor.ExportProfiles", "-comparisonOutput", config / "features"],
                                   config / "profiler_export.log", 240)

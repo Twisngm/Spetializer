@@ -16,6 +16,13 @@ RATE = 48000
 WINDOW = RATE // 100
 FLOOR = 1e-6
 FEATURES = ("panning", "distance", "air", "occlusion")
+OCCLUSION_CHECKS = ("blocked_minus_near_rms_db", "blocked_minus_near_200hz_db", "blocked_minus_near_7900hz_db")
+
+
+def feature_cases(mode, renderer):
+    if mode == "combined":
+        return ("panning", "combined", "combined-bands") if renderer == "current" else ("panning", "combined")
+    return FEATURES
 
 
 def read_csv(path):
@@ -192,7 +199,7 @@ def tone_db(channels, frequency):
 
 def feature_signal(directory, renderer, buffer_size, feature):
     names = {"panning": ("left", "right"), "distance": ("near", "far"), "air": ("near", "far"),
-             "occlusion": ("clear", "blocked")}
+             "occlusion": ("clear", "blocked"), "combined": ("near", "far"), "combined-bands": ("near", "far")}
     if not (directory / "complete.txt").is_file():
         raise ValueError(f"Missing feature signal run: {directory}")
     first, second = (wave_samples(directory / f"{name}.wav") for name in names[feature])
@@ -200,17 +207,30 @@ def feature_signal(directory, renderer, buffer_size, feature):
     total_delta = final["stereo_rms_dbfs"] - initial["stereo_rms_dbfs"]
     low_delta = tone_db(second, 200) - tone_db(first, 200)
     high_delta = tone_db(second, 7900) - tone_db(first, 7900)
-    passed = {
+    checks = {
         "panning": initial["l_minus_r_db"] > 2 and final["l_minus_r_db"] < -2,
         "distance": abs(total_delta - 20 * math.log10(8 / 32)) < 0.3 and abs(high_delta - low_delta) < 0.3,
         "air": high_delta < low_delta - 0.05,
         "occlusion": abs(low_delta + 12) < 1.0 and total_delta < -10,
-    }[feature]
+    }
+    blocked_metrics = {}
+    if feature in ("combined", "combined-bands"):
+        blocked = wave_samples(directory / "blocked.wav")
+        blocked_total = levels(*(channel[:RATE // 4] for channel in blocked))["stereo_rms_dbfs"]
+        blocked_low = tone_db(blocked, 200) - tone_db(first, 200)
+        blocked_high = tone_db(blocked, 7900) - tone_db(first, 7900)
+        blocked_metrics = dict(zip(OCCLUSION_CHECKS, (
+            blocked_total - initial["stereo_rms_dbfs"], blocked_low, blocked_high
+        ), strict=True))
+        passed = (abs(low_delta - 20 * math.log10(8 / 32)) < 0.3 and high_delta < low_delta - 0.05
+                  and abs(blocked_low + 12) < 1.0 and blocked_metrics["blocked_minus_near_rms_db"] < -10)
+    else:
+        passed = checks[feature]
     return {"renderer": renderer, "buffer_frames": buffer_size, "feature": feature,
             "first_l_minus_r_db": initial["l_minus_r_db"], "second_l_minus_r_db": final["l_minus_r_db"],
             "first_stereo_rms_dbfs": initial["stereo_rms_dbfs"], "second_stereo_rms_dbfs": final["stereo_rms_dbfs"],
             "second_minus_first_rms_db": total_delta, "second_minus_first_200hz_db": low_delta,
-            "second_minus_first_7900hz_db": high_delta, "passed": passed}
+            "second_minus_first_7900hz_db": high_delta, "passed": passed} | blocked_metrics
 
 
 def feature_cpu_rows(cpu, context, counts, repeats, export_dsp, measure_mixer):
@@ -257,7 +277,7 @@ def analyze_features(run, metadata):
     for buffer_size in dict.fromkeys(metadata["buffers"]):
         for renderer in dict.fromkeys(metadata["renderers"]):
             directory = run / str(buffer_size) / renderer / "features"
-            for feature in FEATURES:
+            for feature in feature_cases(metadata["mode"], renderer):
                 checks.append(feature_signal(directory / feature / "signal", renderer, buffer_size, feature))
                 context = {"renderer": renderer, "buffer_frames": buffer_size, "feature": feature}
                 cpu = directory / feature / "cpu"
@@ -285,6 +305,8 @@ def analyze_features(run, metadata):
                        "dsp_cpu_p95_pct", "dsp_delta_vs_panning_pp"):
             combined[metric] = statistics.median(row[metric] for row in group) if group[0][metric] is not None else None
         summary.append(combined)
+    if metadata["mode"] == "combined":
+        checks = [dict.fromkeys(OCCLUSION_CHECKS) | row for row in checks]
     write_csv(run / "feature_signal_checks.csv", checks)
     write_csv(run / "feature_cpu_runs.csv", runs)
     write_csv(run / "feature_cpu_summary.csv", summary)
@@ -294,7 +316,7 @@ def analyze_features(run, metadata):
 
 def analyze(run):
     metadata = json.loads((run / "run.json").read_text(encoding="utf-8"))
-    if metadata["mode"] == "features":
+    if metadata["mode"] in ("features", "combined"):
         analyze_features(run, metadata)
         return
     angles, motions, traces, cpu = [], [], [], []

@@ -125,7 +125,10 @@ public sealed class FpsDemoEnemy : MonoBehaviour
 
         AudioClip clip = mumbleShuffle.Next() ?? mumbleAudio.clip;
         if (clip != null)
+        {
             mumbleAudio.PlayOneShot(clip);
+            UnitSoundPlayback.Report(transform, mumbleAudio);
+        }
     }
 
     private void SetAiming(bool aiming)

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -52,6 +53,7 @@ namespace SpatializerDSP
         }
         float Current() const { return current; }
         bool IsMoving() const { return remaining != 0; }
+        int RemainingSamples() const { return remaining; }
     private:
         float current, target, step;
         int remaining;
@@ -81,6 +83,7 @@ namespace SpatializerDSP
         }
 
         float NextAmount() { return amount.Next(); }
+        bool IsBypassed() const { return amount.Current() <= 0.0f && !amount.IsMoving(); }
 
         float Process(float dry, float mix, int channel = 0)
         {
@@ -144,6 +147,12 @@ namespace SpatializerDSP
             sampleRate = rate;
         }
         SpatialControls Next() { return { pan.Next(), blend.Next(), gain.Next(), distanceGain.Next() }; }
+        SpatialControls Current() const { return { pan.Current(), blend.Current(), gain.Current(), distanceGain.Current() }; }
+        int RemainingSamples() const
+        {
+            return (std::max)({ pan.RemainingSamples(), blend.RemainingSamples(), gain.RemainingSamples(),
+                distanceGain.RemainingSamples() });
+        }
         Position PreviousPosition() const { return previous; }
     private:
         Position previous, position;
@@ -219,7 +228,7 @@ namespace SpatializerDSP
     struct AirAbsorptionResponse
     {
         static constexpr int ShelfCount = 7;
-        struct Shelf { double centerHz, lossDbPerMeter; };
+        struct Shelf { double cosine, sine, lossDbPerMeter; };
 
         void Configure(float rate, const Atmosphere& air)
         {
@@ -238,7 +247,9 @@ namespace SpatializerDSP
                 const double frequency = anchor < upperFrequency ? anchor : upperFrequency;
                 // Overlapping shelves fit the rising magnitude curve more closely
                 // with centers biased toward the upper anchor.
-                shelves[count++] = { previous * std::pow(frequency / previous, 0.72), model.LossDbPerMeter(frequency) };
+                const double center = previous * std::pow(frequency / previous, 0.72);
+                const double omega = 2.0 * Pi * center / rate;
+                shelves[count++] = { std::cos(omega), std::sin(omega), model.LossDbPerMeter(frequency) };
                 if (frequency == upperFrequency)
                     break;
                 previous = frequency;
@@ -288,9 +299,12 @@ namespace SpatializerDSP
                     const double loss = shelf.lossDbPerMeter * path;
                     const double cappedLoss = loss < 100.0 ? loss : 100.0;
                     if (cappedLoss > previousLoss)
-                        section.target = HighShelf(shelf.centerHz, rate, cappedLoss - previousLoss);
+                        section.target = HighShelf(shelf, cappedLoss - previousLoss);
                     previousLoss = cappedLoss;
                 }
+                const auto& a = section.start;
+                const auto& b = section.target;
+                section.delta = { b.b0 - a.b0, b.b1 - a.b1, b.b2 - a.b2, b.a1 - a.a1, b.a2 - a.a2 };
                 if (snap)
                     section.filter.Reset();
             }
@@ -305,7 +319,7 @@ namespace SpatializerDSP
         {
             if (progress.IsMoving())
                 SetCoefficients(progress.Next());
-            if (path == 0.0 && !progress.IsMoving())
+            if (IsBypassed())
                 return input;
 
             double output = input;
@@ -317,17 +331,18 @@ namespace SpatializerDSP
             return static_cast<float>(output);
         }
 
+        bool IsBypassed() const { return path == 0.0 && !progress.IsMoving(); }
+
     private:
         static Coefficients Identity() { return { 1.0, 0.0, 0.0, 0.0, 0.0 }; }
 
         // Second-order high shelf, with unity DC gain and shelf slope S = 1.
-        static Coefficients HighShelf(double frequency, float rate, double lossDb)
+        static Coefficients HighShelf(const AirAbsorptionResponse::Shelf& shelf, double lossDb)
         {
             const double a = std::pow(10.0, -lossDb / 40.0);
-            const double omega = 2.0 * Pi * frequency / rate;
-            const double cosine = std::cos(omega);
+            const double cosine = shelf.cosine;
             const double plus = a + 1.0, minus = a - 1.0;
-            const double slope = std::sqrt(2.0 * a) * std::sin(omega);
+            const double slope = std::sqrt(2.0 * a) * shelf.sine;
             const double scale = 1.0 / (plus - minus * cosine + slope);
             return { a * (plus + minus * cosine + slope) * scale,
                 -2.0 * a * (minus + plus * cosine) * scale,
@@ -341,9 +356,9 @@ namespace SpatializerDSP
             for (Section& section : sections)
             {
                 const auto& a = section.start;
-                const auto& b = section.target;
-                section.current = { a.b0 + amount * (b.b0 - a.b0), a.b1 + amount * (b.b1 - a.b1),
-                    a.b2 + amount * (b.b2 - a.b2), a.a1 + amount * (b.a1 - a.a1), a.a2 + amount * (b.a2 - a.a2) };
+                const auto& d = section.delta;
+                section.current = { a.b0 + amount * d.b0, a.b1 + amount * d.b1,
+                    a.b2 + amount * d.b2, a.a1 + amount * d.a1, a.a2 + amount * d.a2 };
                 if (amount == 1.0 && section.target.b0 == 1.0)
                     section.filter.Reset();
             }
@@ -353,6 +368,7 @@ namespace SpatializerDSP
         {
             Biquad filter;
             Coefficients start = Identity(), target = Identity(), current = Identity();
+            Coefficients delta{};
         };
         Section sections[AirAbsorptionResponse::ShelfCount];
         LinearRamp progress{ 1.0f };
@@ -470,7 +486,7 @@ namespace SpatializerDSP
     class BandEffectChain
     {
     public:
-        static const int Capacity = 4;
+        static const int Capacity = 2;
         BandEffectChain() : count(0) {}
         bool Add(void* state, BandProcessCallback process, BandResetCallback reset = nullptr)
         {
@@ -497,11 +513,7 @@ namespace SpatializerDSP
     class BandProcessor
     {
     public:
-        BandProcessor() : gain(1), drive(1), wet(0)
-        {
-            chain.Add(this, ProcessGain);
-            chain.Add(this, ProcessSaturation);
-        }
+        BandProcessor() : gain(1), drive(1), wet(0) {}
         BandProcessor(const BandProcessor&) = delete;
         BandProcessor& operator=(const BandProcessor&) = delete;
         void Configure(const BandSettings& settings, int rampSamples, bool snap)
@@ -512,24 +524,33 @@ namespace SpatializerDSP
             if (snap) { gain.Snap(g); drive.Snap(d); wet.Snap(w); }
             else { gain.SetTarget(g, rampSamples); drive.SetTarget(d, rampSamples); wet.SetTarget(w, rampSamples); }
         }
+        void Process(StereoFrame& frame, const BandContext& context)
+        {
+            const float value = gain.Next();
+            frame.left *= value;
+            frame.right *= value;
+            ApplySaturation(frame);
+            chain.Process(frame, context);
+        }
+
         BandEffectChain chain;
     private:
-        static void ProcessGain(void* state, StereoFrame& frame, const BandContext&)
+        void ApplySaturation(StereoFrame& frame)
         {
-            const float value = static_cast<BandProcessor*>(state)->gain.Next();
-            frame.left *= value; frame.right *= value;
-        }
-        static void ProcessSaturation(void* state, StereoFrame& frame, const BandContext&)
-        {
-            BandProcessor* band = static_cast<BandProcessor*>(state);
-            const float d = band->drive.Next(), w = band->wet.Next();
+            const float d = drive.Next();
+            const float w = wet.Next();
             if (w == 0) return;
-            // 기본값은 비활성화. 필요한 경우 조작을 통해 활성화해 사용하도록 구성
-            const float norm = 1 / std::tanh(d);
-            frame.left += w * (std::tanh(frame.left * d) * norm - frame.left);
-            frame.right += w * (std::tanh(frame.right * d) * norm - frame.right);
+            if (d != normalizedDrive)
+            {
+                normalization = 1 / std::tanh(d);
+                normalizedDrive = d;
+            }
+            frame.left += w * (std::tanh(frame.left * d) * normalization - frame.left);
+            frame.right += w * (std::tanh(frame.right * d) * normalization - frame.right);
         }
         LinearRamp gain, drive, wet;
+        float normalizedDrive = 0.0f;
+        float normalization = 0.0f;
     };
 
     class FourBandProcessor
@@ -554,7 +575,7 @@ namespace SpatializerDSP
         }
         StereoFrame Process(const StereoFrame& input)
         {
-            if (mix.Current() == 0 && !mix.IsMoving()) { processing = false; return input; }
+            if (BypassBlock()) return input;
             if (!processing) { splitter.Reset(); for (int b = 0; b < BandCount; ++b) bands[b].chain.Reset(); processing = true; }
             StereoFrame split[BandCount];
             splitter.Process(input, split);
@@ -562,12 +583,18 @@ namespace SpatializerDSP
             for (int b = 0; b < BandCount; ++b)
             {
                 const BandContext context = { b, sampleRate };
-                bands[b].chain.Process(split[b], context);
+                bands[b].Process(split[b], context);
                 output.left += split[b].left; output.right += split[b].right;
             }
             const float amount = mix.Next();
             if (amount == 1) return output;
             return { input.left + amount * (output.left - input.left), input.right + amount * (output.right - input.right) };
+        }
+        bool BypassBlock()
+        {
+            if (mix.Current() != 0.0f || mix.IsMoving()) return false;
+            processing = false;
+            return true;
         }
         void Reset()
         {

@@ -231,6 +231,41 @@ namespace Spatializer
         return { mixedLeft * attenuation, mixedRight * attenuation };
     }
 
+    static void RenderPanningBlock(const float* input, float* output, unsigned int frames,
+        SpatializerDSP::MotionInterpolator& motion)
+    {
+        const auto movingFrames = (std::min)(frames, static_cast<unsigned int>(motion.RemainingSamples()));
+        float previousPan = 2.0f;
+        StereoGains gains{ 0.0f, 0.0f };
+        for (unsigned int n = 0; n < movingFrames; ++n)
+        {
+            const auto controls = motion.Next();
+            if (controls.pan != previousPan)
+            {
+                gains = CalculateEqualPowerGains(controls.pan);
+                previousPan = controls.pan;
+            }
+            const SpatializerDSP::StereoFrame frame{ input[2 * n], input[2 * n + 1] };
+            const auto mixed = RenderStereoFrame(frame, MonoForPanning(frame), gains,
+                controls.blend, controls.gain, controls.distanceGain);
+            output[2 * n] = mixed.left;
+            output[2 * n + 1] = mixed.right;
+        }
+
+        // After all ramps settle, use the same controls for the rest of the block.
+        const auto controls = motion.Current();
+        if (controls.pan != previousPan)
+            gains = CalculateEqualPowerGains(controls.pan);
+        for (unsigned int n = movingFrames; n < frames; ++n)
+        {
+            const SpatializerDSP::StereoFrame frame{ input[2 * n], input[2 * n + 1] };
+            const auto mixed = RenderStereoFrame(frame, MonoForPanning(frame), gains,
+                controls.blend, controls.gain, controls.distanceGain);
+            output[2 * n] = mixed.left;
+            output[2 * n + 1] = mixed.right;
+        }
+    }
+
     inline bool IsHostCompatible(UnityAudioEffectState* state)
     {
         // Somewhat convoluted error checking here because hostapiversion is only supported from SDK version 1.03 (i.e. Unity 5.2) and onwards.
@@ -577,6 +612,13 @@ namespace Spatializer
         if (!keepProbeHistory || data->probeHistoryRate != sampleRate)
             data->probeHistory.frames = 0;
         data->probeHistoryRate = sampleRate;
+        if (!keepProbeHistory && !measureLevel && data->airAbsorption.IsBypassed() &&
+            data->occlusion.IsBypassed() && data->multiband.BypassBlock())
+        {
+            RenderPanningBlock(inbuffer, outbuffer, length, data->motion);
+            data->preOcclusionPower.store(0.0f, std::memory_order_relaxed);
+            return UNITY_AUDIODSP_OK;
+        }
         // Keep the newest frames if an unusually large host block exceeds the capture buffer.
         const unsigned int firstCapturedFrame = length > kMaxProbeFrames ? length - kMaxProbeFrames : 0;
 

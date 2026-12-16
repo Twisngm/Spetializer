@@ -949,11 +949,11 @@ RectTransform:
   - {fileID: 2110000011}
   m_Father: {fileID: 1360679211}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 0}
-  m_AnchorMax: {x: 1, y: 0}
-  m_AnchoredPosition: {x: -16, y: 16}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 16, y: 16}
   m_SizeDelta: {x: 224, y: 224}
-  m_Pivot: {x: 1, y: 0}
+  m_Pivot: {x: 0, y: 0}
 --- !u!222 &1360679216
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -971,7 +971,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1360679214}
   m_Enabled: 0
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1344c3c82d62a2a41a3576d8abb8e3ea, type: 3}
+  m_Script: {fileID: 11500000, guid: 39afcc9d2848455a98dfd6b292e944d6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
   m_Material: {fileID: 0}
@@ -1823,6 +1823,9 @@ MonoBehaviour:
   playerView: {fileID: 963194227}
   mapImage: {fileID: 1360679217}
   cameraHeight: 10
+  localPlayer: {fileID: 2067956206}
+  soundMarkerRadius: 8
+  soundMarkerFadeSeconds: 2
 --- !u!1 &2110000020
 GameObject:
   m_ObjectHideFlags: 0

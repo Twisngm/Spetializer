@@ -77,7 +77,7 @@ B0 + B1 + B2 + B3
 | `FourBandProcessor` | 대역 분리, 개별 체인 처리, 합산, 활성화 전환 |
 | `MotionInterpolator` | 위치 이력과 실제 렌더링한 공간 제어값의 연속성 유지 |
 
-각 체인의 최대 슬롯 수는 4이며 기본 Effect가 2개를 사용한다. 새 native Effect는 source가 소유하는 상태를 만들고, 인스턴스 생성 시 해당 대역 체인의 `Add(state, process, reset)`에 등록한다.
+각 대역은 기본 Gain과 Saturation을 직접 처리한 뒤 등록된 Effect를 순서대로 실행한다. 추가 Effect 슬롯은 대역마다 두 개다. 새 native Effect는 source가 소유하는 상태를 만들고, 인스턴스 생성 시 해당 대역 체인의 `Add(state, process, reset)`에 등록한다.
 
 ```cpp
 // EffectData의 멤버로 myLowEffect 상태를 소유한다고 가정.

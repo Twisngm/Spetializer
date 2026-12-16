@@ -70,3 +70,14 @@ python .\Spatializer\Tests\SpatializerComparison\run_comparison.py `
 Windows 오디오 믹서 스레드의 CPU 시간과 블록당 사이클, 전체 Player 프로세스 CPU 시간, Unity Audio Profiler 원본을 기록한다. 스레드와 프로세스의 CPU 수치는 논리 코어 하나의 사용률로 표시한다. 믹서 스레드 값은 리스너 콜백을 실행한 Windows 스레드의 부하이며 Unity Audio Profiler의 `DSP CPU`와 계측 정의가 다르다. 전체 Player 값에는 메인 스레드의 제어와 프로파일링 등도 포함된다.
 
 기존 `.work/<실행 ID>/`에 동일 Unity 버전의 비교용 Mono Player가 있으면 `--prebuilt`로 해당 실행 폴더를 지정할 수 있다. 이 경우 테스트 Player를 복사해 계측 스크립트만 다시 컴파일하고, Unity Editor를 띄우지 않는다. WAV와 Windows CPU 지표 및 `audio.raw`는 저장되며 Unity `DSP CPU` 열은 해당 원본을 Unity Editor에서 내보낸 뒤에 채울 수 있다. `feature_signal_checks.csv`에 검증 결과, `feature_cpu_runs.csv`에 반복별 결과, `feature_cpu_summary.csv`에 중앙값을 저장한다.
+
+## 복합 기능 비교
+
+`--mode combined`는 두 렌더러에서 거리 감쇠, 공기 흡수, 차폐를 동시에 켠다. 음원 32개를 기본값으로 사용하며 정지·이동 각각을 5초씩 3회 측정한다. 기본 패닝 비용도 같은 실행에서 측정한다. Demo Spatializer에는 4밴드 중립 설정을 함께 켠 조건을 추가한다.
+
+```powershell
+python .\Spatializer\Tests\SpatializerComparison\run_comparison.py `
+  --unity 'C:\Unity Versions\6000.0.73f1\Editor\Unity.exe' --mode combined
+```
+
+복합 조건의 WAV는 같은 방향에서 개방 8 m, 개방 32 m, 가림 8 m를 캡처한다. `second_minus_first_*`는 8→32 m의 변화이며 `blocked_minus_near_*`는 8 m에서 차폐로 생긴 변화다. 공통 기능 비교에는 HRTF를 끈 패닝, 동일한 음원 경로와 차폐 상태를 사용한다. Demo는 차폐 저역통과를, Steam Audio는 스칼라 차폐를 사용한다.

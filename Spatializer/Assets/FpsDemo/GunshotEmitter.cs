@@ -35,8 +35,8 @@ public sealed class GunshotEmitter : MonoBehaviour
             return;
 
         audioSource.PlayOneShot(clip);
-        if (!audioSource.mute && audioSource.volume > 0f && AudioListener.volume > 0f &&
-            (!AudioListener.pause || audioSource.ignoreListenerPause))
+        if (UnitSoundPlayback.IsAudible(audioSource))
             Fired?.Invoke(this, owner, audioSource.transform.position);
+        UnitSoundPlayback.Report(owner, audioSource);
     }
 }

@@ -15,6 +15,7 @@ public sealed class ComparisonRunner : MonoBehaviour
     private const int FreeFieldParameter = 21;
     private const int AirAbsorptionParameter = 23;
     private const int OcclusionParameter = 27;
+    private const int FourBandParameter = 4;
     private const float BlockedGain = 0.25118864f; // Current model's -12 dB low-frequency gain.
     private string output;
     private string plugin;
@@ -22,6 +23,8 @@ public sealed class ComparisonRunner : MonoBehaviour
     private int blockCount;
     private bool moving;
     private string feature;
+    private bool Combined => feature == "combined" || feature == "combined-bands";
+    private bool WithOcclusion => feature == "occlusion" || Combined;
     private AudioClip probe;
     private ComparisonCapture listenerCapture;
     private readonly Dictionary<AudioSource, Component> steamOcclusionSources = new();
@@ -84,8 +87,10 @@ public sealed class ComparisonRunner : MonoBehaviour
         if (mode == "feature-signal" || mode == "feature-cpu")
         {
             feature = Argument("-comparisonFeature");
-            if (feature != "panning" && feature != "distance" && feature != "air" && feature != "occlusion")
+            if (feature != "panning" && feature != "distance" && feature != "air" && !WithOcclusion)
                 throw new ArgumentException("Unexpected feature: " + feature);
+            if (feature == "combined-bands" && plugin != "Demo Spatializer")
+                throw new ArgumentException("The four-band condition requires Demo Spatializer.");
         }
         int requestedBuffer = int.Parse(Argument("-comparisonBuffer"));
         var config = AudioSettings.GetConfiguration();
@@ -193,17 +198,17 @@ public sealed class ComparisonRunner : MonoBehaviour
             Type type = Type.GetType("SteamAudio.SteamAudioSource, SteamAudioUnity", throwOnError: true);
             Component settings = sourceObject.AddComponent(type);
             SetField(settings, "directBinaural", feature == null);
-            SetField(settings, "distanceAttenuation", feature == "distance");
-            SetField(settings, "airAbsorption", feature == "air");
-            SetField(settings, "occlusion", feature == "occlusion");
+            SetField(settings, "distanceAttenuation", feature == "distance" || Combined);
+            SetField(settings, "airAbsorption", feature == "air" || Combined);
+            SetField(settings, "occlusion", WithOcclusion);
             foreach (string name in new[] { "perspectiveCorrection", "directivity", "transmission", "reflections", "pathing" })
                 SetField(settings, name, false);
             SetEnum(settings, "interpolation", "Nearest");
-            if (feature == "distance")
+            if (feature == "distance" || Combined)
                 SetEnum(settings, "distanceAttenuationInput", "PhysicsBased");
-            if (feature == "air")
+            if (feature == "air" || Combined)
                 SetEnum(settings, "airAbsorptionInput", "SimulationDefined");
-            if (feature == "occlusion")
+            if (WithOcclusion)
             {
                 SetEnum(settings, "occlusionInput", "UserDefined");
                 steamOcclusionValue ??= RequiredField(settings, "occlusionValue");
@@ -248,8 +253,9 @@ public sealed class ComparisonRunner : MonoBehaviour
     {
         if (plugin == "Steam Audio Spatializer")
             return;
-        if ((feature == "distance" && !source.SetSpatializerFloat(FreeFieldParameter, 1f)) ||
-            (feature == "air" && !source.SetSpatializerFloat(AirAbsorptionParameter, 1f)))
+        if (((feature == "distance" || Combined) && !source.SetSpatializerFloat(FreeFieldParameter, 1f)) ||
+            ((feature == "air" || Combined) && !source.SetSpatializerFloat(AirAbsorptionParameter, 1f)) ||
+            (feature == "combined-bands" && !source.SetSpatializerFloat(FourBandParameter, 1f)))
             throw new InvalidOperationException("Cannot enable the current spatializer feature: " + feature);
     }
 
@@ -350,11 +356,13 @@ public sealed class ComparisonRunner : MonoBehaviour
             cases = new[] { ("near", 30f, 8f, false), ("far", 30f, 32f, false) };
         if (feature == "occlusion")
             cases = new[] { ("clear", 30f, 8f, false), ("blocked", 30f, 8f, true) };
+        if (Combined)
+            cases = new[] { ("near", 30f, 8f, false), ("far", 30f, 32f, false), ("blocked", 30f, 8f, true) };
 
         foreach (var (name, angle, distance, blocked) in cases)
         {
             SetDirection(source, angle, distance: distance);
-            if (feature == "occlusion")
+            if (WithOcclusion)
                 SetOcclusion(source, blocked);
             yield return WaitAudio(AudioSettings.dspTime + 0.40);
             yield return SaveCapture(ArmCapture(0.25), name);
@@ -385,7 +393,7 @@ public sealed class ComparisonRunner : MonoBehaviour
             for (int i = 0; i < count; i++)
             {
                 EnableCurrentFeature(sources[i]);
-                if (feature == "occlusion")
+                if (WithOcclusion)
                 {
                     blocked[i] = sources[i].transform.localPosition.z < 0 || count == 1;
                     SetOcclusion(sources[i], blocked[i]);
@@ -415,7 +423,7 @@ public sealed class ComparisonRunner : MonoBehaviour
                 if (moving)
                 {
                     SetDirection(source, angle + 360f * i / count, distance: radius);
-                    if (feature == "occlusion")
+                    if (WithOcclusion)
                     {
                         bool nowBlocked = source.transform.localPosition.z < 0;
                         if (nowBlocked != blocked[i])
